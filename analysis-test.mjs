@@ -1,5 +1,5 @@
 import {interpret} from './interpretation.js'
-// Run with node Web/analysis-test.mjs. Optional arguments are an 11,025 Hz
+// Run with node analysis-test.mjs. Optional arguments are an 11,025 Hz
 // mono Float32 PCM path and a CSV in the format of Harmonium Study/Notes.csv.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
