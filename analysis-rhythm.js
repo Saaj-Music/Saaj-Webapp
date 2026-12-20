@@ -1,4 +1,128 @@
 import { FFT, RATE, HOP, STEP, clamp } from './analysis-dsp.js'
+// Test the written theka separately from the bass contour. Compare the
+// attacks within a matra and the return of drum colour over whole cycles.
+import {entries} from './tabla-data.js'
+const models=entries.filter(t=>t.unit===1).flatMap(t=>t.patterns.flatMap((pattern,variant)=>{
+  if(pattern.playbackOnly)return []
+  const cells=pattern.cells.map(c=>c.split(' '))
+  const onset=cells.map(c=>c[0]==='-'?0:1)
+  const bass=cells.map(c=>/^(Dh|G)/i.test(c[0])?1:0)
+  const half=cells.map(c=>c.length>1&&c[Math.floor(c.length/2)]!=='-'?1:0)
+  return {taal:t.name,m:cells.length,variant,on:normalize(onset),bass:normalize(bass),half:normalize(half)}
+}))
+// Positive spectral flux peaks before the strike. Correct the measured
+// lead of the 512-sample window in 128-sample hops, including its centre.
+const attackLead=2.8
+const mean=x=>x.reduce((a,b)=>a+b,0)/x.length
+function countTheka(bands){
+  const n=bands[0].length
+  const attacks=bands.slice(2,5).map(b=>normalize(b,3))
+  const signal=normalize(smooth(attacks[0].map((x,i)=>x+2*attacks[1][i]+attacks[2][i]),1),3)
+  const peaks=[]
+  const per=acf(signal,130)
+  for(let p=11;p<=108;p++){
+    if(per[p]>.05&&per[p]===Math.max(...per.subarray(p-2,p+3)))peaks.push(p)
+  }
+  const at=i=>Math.min(2.5,Math.max(...signal.subarray(Math.max(i-2,0),i+3)))
+  const winners=new Map()
+  for(const p of peaks.sort((a,b)=>per[b]-per[a]).slice(0,6)){
+    const path=follow(signal,new Float32Array(n).fill(p)).map(t=>Math.round(t/STEP-attackLead))
+    for(const step of [1,2,4]){
+      if(p*step>130||p*step<14||path.length<step*12)continue
+      for(let phase=0;phase<step;phase++){
+        const points=path.filter((_,i)=>i%step===phase)
+        const grid=points.slice(0,-1),size=grid.length
+        const on=grid.map(at)
+        const mid=grid.map((x,i)=>at(Math.round((x+points[i+1])/2)))
+        const contrast=mean(on)-mean(mid)
+        if(mean(on)<.62||contrast<.055)continue
+        const bass=normalize(grid.map(i=>bands[0][Math.min(i+4,n-1)]+.4*bands[1][Math.min(i+4,n-1)]),2)
+        const lanes=[normalize(on,2),normalize(mid,2),bass]
+        const cache=new Map()
+        for(const model of models){
+          const m=model.m
+          if(size<1.8*m||m<5)continue
+          if(!cache.has(m)){
+            let xy=0,xx=0,yy=0
+            for(const x of lanes)for(let i=m;i<size;i++){
+              xy+=x[i]*x[i-m];xx+=x[i]**2;yy+=x[i-m]**2
+            }
+            cache.set(m,xy/Math.sqrt(1e-6+xx*yy))
+          }
+          const repeat=cache.get(m)
+          if(repeat<.12)continue
+          const weight=[.35,.4,.5]
+          for(let sam=0;sam<m;sam++){
+            let total=0,first=0
+            for(let i=0;i<size;i++){
+              const j=mod(i-sam,m)
+              total+=weight[0]*lanes[0][i]*model.on[j]+weight[1]*lanes[1][i]*model.half[j]+weight[2]*bass[i]*model.bass[j]
+              if(i===m-1)first=total
+            }
+            const weak=Math.min(first/m,(total-first)/(size-m))
+            if(weak<.11)continue
+            const likelihood=.7*total/size+.3*weak
+            const score=likelihood+.4*repeat+.14*Math.min(1,contrast)+.09*mean(on)
+            if(score>(winners.get(model.taal)?.score||0))winners.set(model.taal,{score,likelihood,repeat,taal:model.taal,variant:model.variant,sam,points})
+          }
+        }
+      }
+    }
+  }
+  return [...winners.values()].sort((a,b)=>b.score-a.score)
+}
+// A complete cycle can span more than a single analysis window. Use a second
+// count on short uninterrupted performances. Never impose a constant phase
+// across free introductions, extended performances or an observed change.
+function combineCounts(bands, standard, duration) {
+  if(duration<16||duration>90||!standard.beats.length)return standard
+  if(standard.beats.some((t,i)=>i&&t-standard.beats[i-1]>1.65))return standard
+  const [a,b]=countTheka(bands)
+  if(!a)return standard
+  const margin=a.score-(b?.score||0)
+  const active=standard.sections.filter(s=>s.taal)
+  if(new Set(active.map(s=>s.taal)).size>1)return standard
+  const name=active[0]?.taal
+  if(name===a.taal&&standard.taal)return standard
+  const count=models.find(t=>t.taal===a.taal).m
+  const cycles=a.points.length/count
+  const intervals=a.points.slice(1).map((t,i)=>t-a.points[i])
+  const pace=mean(intervals)
+  const spread=Math.sqrt(mean(intervals.map(t=>(t/pace-1)**2)))
+  const ratio=60/(STEP*pace*standard.bpm)
+  // A regular faster subdivision can explain a competing tempo. A jagged
+  // grid or a 3:2 reinterpretation needs independent confirmation.
+  const consistent=Math.abs(Math.log2(ratio)-Math.round(Math.log2(ratio)))<.12
+  const strong=a.score>=.94&&a.likelihood>.37&&a.repeat>.38&&margin>.04
+  const supported=a.score>=.75&&a.likelihood>.33&&a.repeat>.19&&margin>.035
+  if(name&&name!==a.taal){
+    const related=contours[name].length===count
+    if(!related&&active.length>standard.sections.length*.3){
+      if(standard.confidence<.67&&a.score>.77&&margin>.035&&a.repeat>.3){
+        return {...standard,taal:null,sam:null,confidence:0,
+          sections:standard.sections.map(s=>({...s,taal:null,sam:null,confidence:0}))}
+      }
+      return standard
+    }
+    // Repetition alone does not distinguish two thekas of the same length.
+    if(related&&standard.taal&&a.likelihood<.45)return standard
+    if(!strong||(active.length===standard.sections.length&&standard.confidence>.7))return standard
+  }else if(!supported||(!contours[a.taal]&&(!strong||cycles<2.3)))return standard
+  if(active.length&&(!consistent||Math.abs(ratio-1)>.2&&active.length>standard.sections.length/2))return standard
+  if(!contours[a.taal]&&a.repeat<.5)return standard
+  if(spread>.065&&(!consistent||a.score<1||a.repeat<.65))return standard
+  const beats=a.points.map(i=>(i+attackLead)*STEP)
+  const confidence=clamp(a.score*.65,.4,.9)
+  const sections=[]
+  for(let j=0;j<beats.length;j+=8){
+    const end=Math.min(j+8,beats.length)
+    const times=beats.slice(Math.max(0,j-1),end)
+    const bpm=60/median(times.slice(1).map((t,k)=>t-times[k]))
+    sections.push({start:j?beats[j]:0,end:beats[end]??duration,bpm,taal:a.taal,sam:a.sam,variant:a.variant,confidence})
+  }
+  return {beats,bpm:median(sections.map(s=>s.bpm)),sections,taal:a.taal,sam:a.sam,variant:a.variant,confidence}
+}
+
 
 // Mirror the left-hand ringing contours used by Vismaad's BayanTracker.
 // These are recognition models, separate from the larger playback catalogue.
@@ -40,7 +164,7 @@ function acf(x, limit) {
 
 function features(samples, progress) {
   const fft = new FFT(512), frames = Math.max(0,Math.floor((samples.length-512)/HOP)+1)
-  const bands = Array.from({length:5}, () => new Float32Array(frames))
+  const bands = Array.from({length:6}, () => new Float32Array(frames))
   const previous = new Float64Array(180)
   let energy = 0
   for (let t=0;t<frames;t++) {
@@ -55,20 +179,131 @@ function features(samples, progress) {
       if (t>0) bands[k<7 ? 2 : k<70 ? 3 : 4][t] += Math.max(0,log-previous[k])
       previous[k] = log
     }
+    // Retain absolute bass share before log compression. A high click
+    // leaks a periodic signal into the low bins even without a bass stroke.
+    bands[5][t]=(bands[0][t]+bands[1][t])/(total+1e-12)
     for(let k=0;k<2;k++) bands[k][t] = Math.log(bands[k][t]+floor**2)
     if (!(t%300)) progress(t/frames*0.45)
   }
   return bands
 }
 
+// A fill can sound like the main beat. Demand repeats at several multiples
+// and compare all rotations of the doubled count before changing the grid.
+function pulseSupport(p,c){
+  let score=0
+  for(let i=1;i<=4;i++){
+    const j=Math.round(i*p)
+    if(j+2>=c.length)return 0
+    score+=Math.max(...c.subarray(j-2,j+3))
+  }
+  return score/4
+}
+function challenge(pick,low,body,tick,c,stroke){
+  if(pick.m!==6&&pick.m!==8)return pick
+  const p=pick.p/2,j=Math.round(p),m=pick.m*2
+  const fallback=pulseSupport(pick.p,c)<.08&&pick.recurrence<.2?null:pick
+  if(p<14||pulseSupport(p,c)<=.14||tick[j]<.18||stroke(j)<.08)return fallback
+  const taal=pick.m===6?'Ektaal':'Teentaal'
+  const y=normalize(contours[taal])
+  const offset=Math.round(pick.offset%p),samples=[]
+  for(let i=offset;i+5<low.length;i+=p){
+    const k=Math.round(i)
+    samples.push(.75*low[k+4]+.25*body[k+3])
+  }
+  if(samples.length<1.5*m)return fallback
+  const x=normalize(samples)
+  const rotations=y.map((_,phase)=>({phase,score:mean(x.map((v,i)=>v*y[mod(i-phase,m)]))})).sort((a,b)=>b.score-a.score)
+  const {phase,score}=rotations[0]
+  if(score<=.6||score<rotations[1].score+.04||score<pick.contrast-.16)return fallback
+  return {...pick,m,p,phase,taal,offset,contrast:score}
+}
+
+// When there is only one sam in the excerpt, first infer a matra
+// independently of the taal. Require the start of the pattern to return.
+function partialCycle(pulse,low,body,tick,c,stroke){
+  const options=[]
+  const length=pulse.length
+  for(let j=22;j<=Math.min(120,Math.floor(length/12));j++){
+    if(tick[j]<.18||stroke(j)<.065||pulseSupport(j,c)<.15||
+      tick[j]!==Math.max(...tick.subarray(j-2,j+3)))continue
+    const twice=Math.max(...tick.subarray(2*j-3,2*j+4))
+    if(twice<.12)continue
+    let p=j,offset=0,peak=.75
+    for(let period=j-1;period<=j+1;period+=.25){
+      const count=Math.floor(length/period)
+      for(let pos=0;pos<j;pos++){
+        let total=0
+        for(let k=0;k<count;k++)total+=pulse[Math.round(pos+k*period)]||0
+        if(total/count>peak){p=period;offset=pos;peak=total/count}
+      }
+    }
+    if(peak<=.75)continue
+    const bass=[],upper=[]
+    for(let t=offset;t+9<length;t+=p){
+      bass.push(low[Math.round(t)+6]);upper.push(body[Math.round(t)+4])
+    }
+    const x=normalize(bass),y=normalize(upper)
+    for(const [taal,form] of Object.entries(contours)){
+      const m=form.length
+      if(m<10||x.length<m+2||x.length>1.5*m)continue
+      for(let phase=0;phase<m;phase++){
+        const shape=normalize(x.map((_,k)=>form[mod(k-phase,m)]))
+        const contrast=mean(shape.map((v,i)=>v*(.7*x[i]+.3*y[i])))
+        const weight=contrast+.15*peak+.3*tick[j]+.2*twice
+        options.push({taal,m,p,phase,offset,contrast,weight})
+      }
+    }
+  }
+  const [best,second]=options.sort((a,b)=>b.weight-a.weight)
+  if(!best||best.contrast<.65||!second||best.weight-second.weight<.045)return null
+  const {beats}=align({...best,start:0,pulse},length*STEP)
+  let agreement=0,count=0
+  for(let i=best.m;i<beats.length;i++){
+    const a=Math.round(beats[i]/STEP)+4,b=Math.round(beats[i-best.m]/STEP)+4
+    if(a<length){agreement+=low[a]*low[b];count++}
+  }
+  return agreement>0&&count>=2?best:null
+}
+
 function readWindow(bands, start, end) {
-  const [deep,upper,bassFlux,mid,high] = bands.map(x => normalize(x.slice(start,end),2.5))
+  // A recurring drone can give a strong periodicity in the absence of drums.
+  // Look for a ringing bass attack (about 9 dB in 93 ms) across the passage.
+  let rises=0, balance=0, audibleBass=0
+  for(let i=start+8;i<end;i++){
+    if(bands[0][i]-bands[0][i-8]>2)rises++
+    if(bands[5][i]>.005)audibleBass++
+    balance+=bands[0][i]-bands[1][i]
+  }
+  const weakBass=audibleBass<.08*(end-start-8)||rises<.05*(end-start-8)||balance < -3*(end-start-8)
+  const [deep,upper,bassFlux,mid,high] = bands.slice(0,5).map(x => normalize(x.slice(start,end),2.5))
   const n = end-start
   const bass = deep.map((x,i) => .75*x+.25*upper[i])
   const pulse = normalize(smooth(mid.map((x,i) => .5*x+.25*(bassFlux[i]+high[i])),1))
   const low = smooth(bass,3), body = smooth(upper,3)
   const limit = Math.min(1800,Math.floor(n/1.15))
   const a = acf(bass,limit), b = acf(upper,limit), c = acf(pulse,limit)
+  // A metronome can give a perfect pulse, even in the bass band. If
+  // successive low envelopes are nearly identical there is no evidence
+  // for a particular rotation. Keep the pulse alone.
+  let uniform=false
+  for(let j=16;j<=105;j++){
+    if(c[j]<.55||c[j]<c[j-1]||c[j]<c[j+1])continue
+    let error=0,power=0
+    for(let k=j;k<n;k++){
+      error+=(bass[k]-bass[k-j])**2
+      power+=bass[k]**2+bass[k-j]**2
+    }
+    if(error<.05*power){uniform=true;break}
+  }
+  if(weakBass||uniform){
+    // Preserve a clean click or chhene pulse without proposing a tabla cycle.
+    let p=0,score=.42
+    for(let j=20;j<110&&2*j<c.length;j++){
+      if(c[j]>score&&c[j*2]>.26){score=c[j];p=j}
+    }
+    return p?{start,end,p,pulse,taal:null,confidence:0,pulseOnly:true}:null
+  }
   const d = acf(bassFlux,limit), e = acf(mid,limit), h = acf(high,260)
   const cycle = a.map((v,i) => n>1300 ? .4*v+.3*b[i]+.1*d[i]+.2*e[i] : .65*v+.2*b[i]+.15*c[i])
   const tick = c.map((v,i) => v+.4*d[i])
@@ -77,7 +312,7 @@ function readWindow(bands, start, end) {
     if (cycle[i]>.055 && cycle[i]>=Math.max(...cycle.subarray(i-6,i+7))) peaks.push(i)
   }
   peaks.sort((i,j) => cycle[j]-cycle[i])
-  let best = null
+  let best = null, prior=null
   for (const [taal,shape] of Object.entries(contours)) {
     const m = shape.length, template = normalize(shape)
     const periods = new Set(peaks.slice(0,6))
@@ -116,7 +351,9 @@ function readWindow(bands, start, end) {
         const contrast=cross/x.length+.09*y[phase]
         const weight=contrast+fit
         const rank=weight+extra
-        if(!best || rank>best.rank) best={taal,p,phase,offset,weight,contrast,rank,recurrence:cycle[lag],m}
+        const prop={taal,p,phase,offset,weight,contrast,rank,recurrence:cycle[lag],m}
+        if(!best||rank>best.rank)best=prop
+        if(!prior||weight>prior.weight)prior=prop
       }
     }
   }
@@ -126,8 +363,31 @@ function readWindow(bands, start, end) {
     const vote=(tick[i]+.46*tick[2*i]+.28*tick[3*i]) * Math.exp(-.56*Math.log(i/46)**2)
     if(vote>peak) { peak=vote; period=i }
   }
-  if (best && best.weight >= 1.06 && best.contrast>.52 && best.recurrence>.085 && best.m*best.p<n*.74) {
-    return {...best,start,end,confidence:clamp(.48+(best.weight-1)*.58,0,.96),pulse}
+  if(best&&prior&&(prior.taal===best.taal ||
+    (Math.abs(Math.log(prior.p*prior.m/(best.p*best.m)))<.045&&best.m<prior.m)))best=prior
+  if(best){
+    const j=Math.round(best.p),bpm=60/(best.p*STEP)
+    const stroke=.3*d[j]+.5*e[j]+.2*h[j]
+    const pulseClarity=tick[j]
+    const solid=pulseClarity>.24&&stroke>.10&&bpm>=80&&bpm<=270
+    const faint=pulseClarity<.15&&stroke<.06&&best.recurrence<.16
+    const cycles=n/(best.m*best.p)
+    const repeated=best.recurrence>.16&&cycles>=3
+    const slow=cycles<1.9&&pulseClarity>.18&&stroke>.075
+    const distinct=pulseClarity>.4&&stroke>.17
+    const enough=solid?(repeated||slow||distinct?1.03:1.1):(faint?1.25:1.15)
+    const plausible=best.recurrence>.065||best.weight>1.32||(slow&&best.recurrence>.025&&best.weight>1.15)
+    const uncertain=!solid&&!slow&&bpm<100&&best.recurrence<.14&&best.weight<1.25
+    const short=best.weight>=enough&&best.contrast>.48&&plausible&&!uncertain
+    const regular=best.weight>=1.06&&best.contrast>.52&&best.recurrence>.085&&cycles>1.35
+    if(n*STEP<=15?short:regular){
+      const match=n*STEP<=15?challenge(best,low,body,tick,c,j=>.3*d[j]+.5*e[j]+.2*h[j]):best
+      if(match)return {...match,start,end,confidence:clamp(.48+(best.weight-1)*.58,0,.96),pulse}
+    }
+  }
+  if(n*STEP<=15){
+    const partial=partialCycle(pulse,low,body,tick,c,j=>.3*d[j]+.5*e[j]+.2*h[j])
+    if(partial)return {...partial,start,end,confidence:.55,pulse}
   }
   if (!period) return null
   return {start,end,p:period,pulse,taal:null,confidence:0}
@@ -150,7 +410,7 @@ function follow(signal, periods) {
     if(paths[i]>paths[final]) final=i
   }
   const beats=[]
-  for(let i=final;i>=0;i=links[i]) beats.push((i+1.7)*STEP)
+  for(let i=final;i>=0;i=links[i]) beats.push((i+attackLead)*STEP)
   return beats.reverse()
 }
 
@@ -206,7 +466,7 @@ function reconcile(windows, beats, bands) {
     let j=0
     const votes=new Map()
     for(let i=w.start+w.offset+w.phase*w.p;i<w.end;i+=w.m*w.p) {
-      const time=(i+1.7)*STEP
+      const time=(i+attackLead)*STEP
       while(j+1<beats.length && Math.abs(beats[j+1]-time)<Math.abs(beats[j]-time)) j++
       if(Math.abs(beats[j]-time)>.32*w.p*STEP) continue
       const key=j%w.m
@@ -250,6 +510,41 @@ function reconcile(windows, beats, bands) {
   return sections
 }
 
+// Keep the sam rotation of the chosen theka while allowing its attacks
+// to move. Unconstrained beat tracking can jump to a nearby subdivision.
+function align(w,duration){
+  const {p,offset,phase,m,pulse}=w
+  const radius=Math.min(18,Math.round(p*.53))
+  const size=2*radius+1
+  const links=[], penalty=Float64Array.from({length:size},(_,i)=>42*(i/p)**2)
+  let last=new Float64Array(size)
+  for(let t=offset-p;t<pulse.length+p;t+=p){
+    const parent=new Uint8Array(size)
+    const next=new Float64Array(size)
+    for(let a=0;a<size;a++){
+      let best=-Infinity
+      for(let b=0;b<size;b++){
+        const score=last[b]-penalty[Math.abs(a-b)]
+        if(score>best){best=score;parent[a]=b}
+      }
+      const i=Math.round(t)+a-radius
+      next[a]=best+(i>=2&&i<pulse.length-2?clamp(pulse[i],-1,3):0)-.6*((a-radius)/radius)**2
+    }
+    last=next;links.push(parent)
+  }
+  const beats=[]
+  let j=last.indexOf(Math.max(...last)),sam=0
+  for(let k=links.length-1;k>=0;k--){
+    const t=(w.start+offset+(k-1)*p+j-radius+attackLead)*STEP
+    if(t>=0&&t<duration){
+      beats.push(t)
+      sam=mod(phase+1-k,m)
+    }
+    j=links[k][j]
+  }
+  return {beats:beats.reverse(),sam}
+}
+
 export function rhythm(samples, progress=()=>{}) {
   const empty={beats:[],bpm:null,sam:null,taal:null,confidence:0,sections:[]}
   const bands=features(samples,progress), n=bands[0].length
@@ -264,6 +559,15 @@ export function rhythm(samples, progress=()=>{}) {
     progress(.45+.45*(i+1)/count)
   }
   if(!windows.length) return empty
+  // With less than one and a half cycles, an unconstrained path may jump
+  // exactly one subdivision. Keep its phase attached to the fitted matras.
+  if(count===1 && windows[0].taal && windows[0].m*windows[0].p>n*.67){
+    const w=windows[0],duration=samples.length/RATE
+    const {beats,sam}=align(w,duration)
+    const bpm=60/(w.p*STEP)
+    const {taal,confidence}=w
+    return {beats,bpm,sam,taal,confidence,sections:[{start:0,end:duration,bpm,sam,taal,confidence}]}
+  }
   const signal=new Float32Array(n), periods=new Float32Array(n), weights=new Float32Array(n)
   for(const w of windows) {
     const centre=(w.start+w.end)/2
@@ -290,6 +594,10 @@ export function rhythm(samples, progress=()=>{}) {
     start=end
   }
   if(beats.length<4) return empty
+  if(windows.every(w=>w.pulseOnly)){
+    const gaps=beats.slice(1).map((t,i)=>t-beats[i])
+    return {...empty,beats,bpm:60/median(gaps)}
+  }
   const sections=reconcile(windows,beats,bands)
   sections.at(-1).end=samples.length/RATE
   const duration=samples.length/RATE
@@ -304,6 +612,6 @@ export function rhythm(samples, progress=()=>{}) {
   const winning=[...totals.values()].sort((a,b)=>b.length-a.length)[0]
   const gaps=beats.slice(1).map((t,i)=>t-beats[i])
   const accepted=winning && winning.length>=duration*.38
-  return {beats,bpm:60/median(gaps),sections,taal:accepted?winning.taal:null,
-    sam:accepted?winning.sam:null,confidence:accepted?winning.confidence:0}
+  return combineCounts(bands,{beats,bpm:60/median(gaps),sections,taal:accepted?winning.taal:null,
+    sam:accepted?winning.sam:null,confidence:accepted?winning.confidence:0},duration)
 }

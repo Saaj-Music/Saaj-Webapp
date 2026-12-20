@@ -21,7 +21,7 @@ export function buildGuide(score,manual,duration,catalogue){
     while(k+1<regions.length&&beats[i]>=regions[k+1].start)k++
     const region=regions[k],t=region.taal
     if(!t||!region.bpm||region.sam==null)continue
-    const pattern=t.patterns[manual.variation||0]||t.patterns[0]
+    const pattern=t.patterns[manual.variation??region.variant??0]||t.patterns[0]
     const unit=t.unit||1,period=60/region.bpm
     const delta=beats[i+1]-beats[i]
     const length=(delta>0&&delta<period*1.8?delta:period)/unit

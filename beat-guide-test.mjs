@@ -14,3 +14,7 @@ assert(Math.abs(manual.hits[6].duration-.4)<.0001)
 assert.deepEqual(score.beats,beats)
 assert.deepEqual(buildGuide(score,{},5,catalogue),auto)
 console.log('Adaptive tempo, uncertain passage, sam offset and automatic reset passed.')
+const rhythm={beats:[0,.5,1,1.5],bpm:120,sections:[{start:0,bpm:120,taal:'First',sam:0,variant:1}]}
+const cases=[{...catalogue[0],patterns:[catalogue[0].patterns[0],{cells:['Tin','Ge','Dha','Na']}]}]
+assert.equal(buildGuide(rhythm,{},2,cases).hits[0].bol,'Tin')
+assert.equal(buildGuide(rhythm,{name:'First',variation:0,sam:0},2,cases).hits[0].bol,'Dha')

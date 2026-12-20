@@ -31,10 +31,14 @@ The contact details are centralised in [theme.js](theme.js). Review [privacy](pr
 
 ## Development checks
 
+[Detection in 0.53](Checks/Detection53.md) explains the new octave and taal checks, their measured gains and the remaining errors.
+
 Use Node 22.18 or newer from this directory in the source tree.
 
 ```sh
 node analysis-test.mjs
+node analysis-register-test.mjs
+node analysis-clock-test.mjs
 node beat-guide-test.mjs
 node keys-test.mjs
 node tabla-test.mjs

@@ -124,11 +124,14 @@ async function openTrack(track,file,autoplay=false){
     else route()
     const stored=track.id==='demo'?await fetch('assets/yaman.json').then(r=>r.json()):await db.read('scores',track.id).catch(()=>null)
     if(token!==generation)return
-    const cached=track.id==='demo'||stored?.version===2?stored:null
+    const cached=track.id==='demo'||stored?.version===3?stored:null
     const result=cached?.notes?cached:await analyze(buffer,f=>{if(token===generation){progress='Analysing · '+Math.round(f*100)+'%';updateStatus()}},controller.signal)
     if(token!==generation)return
-    original=result
-    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:2}).catch(()=>{})
+    // Version 2 corrections refer to note indices. Preserve the corrected
+    // line and refresh timing separately so indices cannot move under edits.
+    const edited=stored?.notes&&!cached&&Object.keys(edits).some(k=>k.startsWith('-1:'))
+    original=edited?{...result,notes:stored.notes}:result
+    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:3}).catch(()=>{})
     if(track.tonic==null)p.tonic=original.tonic??60
     progress='';track.ready=true;shown=original;configure();stash()
   }catch(e){
@@ -252,7 +255,7 @@ function fillBeats(){
   if(!t||!p.hits.length){
     $('#beatGrid').innerHTML='<div class="empty-beat"><p>Listen for the return of the phrase, then mark the first beat.</p><button class="btn" data-act="taal">Set taal &amp; sam</button></div>';return
   }
-  const cells=(t.patterns[manual.variation||0]||t.patterns[0]).cells
+  const cells=(t.patterns[manual.variation??rhythm?.variant??0]||t.patterns[0]).cells
   $('#beatGrid').innerHTML=t.divisions.map((d,i)=>`<div class="vibhag">${cells.slice(t.divisions.slice(0,i).reduce((a,b)=>a+b,0),t.divisions.slice(0,i+1).reduce((a,b)=>a+b,0)).map(x=>`<span>${esc(x)}</span>`).join('')}</div>`).join('')
 }
 function drawDock(){
@@ -610,7 +613,7 @@ function chooseRhythm(){
     <div class="row"><button type="button" class="btn" id="tap">Tap tempo</button><button type="button" class="btn" id="mark">Mark sam now</button></div>
     <output id="alignment"></output>
     <div class="row"><button class="btn" id="auto" type="button">Automatic</button><button class="btn primary">Apply</button></div></form>`)
-  function variants(){const v=taals[+$('#cycle').value];$('#variation').innerHTML=options(v.patterns.map(x=>x.name),v===t?manual.variation||0:0)}
+  function variants(){const v=taals[+$('#cycle').value];$('#variation').innerHTML=options(v.patterns.map(x=>x.name),v===t?manual.variation??rhythm?.variant??0:0)}
   variants();$('#cycle').onchange=variants
   let taps=[],origin=manual.origin,changed=false
   $('#tempo').oninput=()=>changed=true
@@ -737,7 +740,7 @@ const actions={
   time:()=>timeForm(false),loop:()=>timeForm(true),zoom:()=>{zoom=!zoom;drawRoom()},
   scale,speed,parts,volume:volumes,drumVolume:volumes,options:guide,full:toggleFull,correct,hear,
   drums:async()=>{p.drums=!p.drums;const b=$('[data-act=drums]');b.setAttribute('aria-checked',p.drums);if(p.drums)await prepareTabla(context());p.refreshGuide()},
-  taal:chooseRhythm,practise:()=>{if(!rhythm)return toast("Timing is still being analysed.");nextTabla={name:rhythm.taal?.name,variation:rhythm.taal?.patterns[manual.variation||0]?.name,bpm:rhythm.bpm*p.rate,tonic:p.tonic+p.shift};location.hash='tabla'},
+  taal:chooseRhythm,practise:()=>{if(!rhythm)return toast("Timing is still being analysed.");nextTabla={name:rhythm.taal?.name,variation:rhythm.taal?.patterns[manual.variation??rhythm?.variant??0]?.name,bpm:rhythm.bpm*p.rate,tonic:p.tonic+p.shift};location.hash='tabla'},
   favs:()=>{fav=!fav;library()},manage,
   open:t=>{if(t===current){location.hash='player';p.play()}else openTrack(t,null,true)},
   favorite:t=>{
