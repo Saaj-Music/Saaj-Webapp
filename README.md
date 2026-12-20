@@ -1,4 +1,4 @@
-# Vismaad Web preview
+# Saaj Web preview
 
 Start the site from this directory with Python 3.
 
@@ -6,7 +6,7 @@ Start the site from this directory with Python 3.
 python3 -m http.server 4173 --bind 127.0.0.1
 ```
 
-Open [Vismaad](http://127.0.0.1:4173/). Keep the same host and port to revisit this browser’s library. The site uses native JavaScript modules, Web Audio, workers, IndexedDB and locally bundled samples. It needs HTTP on localhost or HTTPS on a host. Opening the HTML directly from the filesystem will prevent parts of the app from loading.
+Open [Saaj](http://127.0.0.1:4173/). Keep the same host and port to revisit this browser’s library. The site uses native JavaScript modules, Web Audio, workers, IndexedDB and locally bundled samples. It needs HTTP on localhost or HTTPS on a host. Opening the HTML directly from the filesystem will prevent parts of the app from loading.
 
 [Desktop](Previews/player1400.png) · [Phone](Previews/player390.png) · [Landscape keyboard](Previews/player844.png)
 
@@ -27,7 +27,7 @@ Recording needs browser permission. Shared audio depends on the browser exposing
 
 ## Before publication
 
-The contact details are centralised in [theme.js](theme.js). Review [privacy](privacy.html), [terms](terms.html), operator details, logging, retention, hosting arrangements and [credits](credits.html) before launch. Run `python3 Checks/PackageWeb.py` from this directory. Deploy the extracted contents of `dist/Vismaad-Web.zip` over HTTPS with JavaScript and WAV MIME types enabled. Keep the repository metadata, tests and scripts off the public server. Keep the assets, attribution files and vendor licences. No application backend or external font server is required.
+The contact details are centralised in [theme.js](theme.js). Review [privacy](privacy.html), [terms](terms.html), operator details, logging, retention, hosting arrangements and [credits](credits.html) before launch. Run `python3 Checks/PackageWeb.py` from this directory. Deploy the extracted contents of `dist/Saaj-Web.zip` over HTTPS with JavaScript and WAV MIME types enabled. Keep the repository metadata, tests and scripts off the public server. Keep the assets, attribution files and vendor licences. No application backend or external font server is required.
 
 ## Development checks
 

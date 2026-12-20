@@ -208,7 +208,7 @@ function slowCount(rank) {
   return a
 }
 
-// Mirror the left-hand ringing contours used by Vismaad's BayanTracker.
+// Mirror the left-hand ringing contours used by Saaj's BayanTracker.
 // These are recognition models, separate from the larger playback catalogue.
 const contours = {
   Teentaal: [.45,1,1,.85,.45,1,1,.85,-.2,-1,-1,-1,-.85,1,1,.8],

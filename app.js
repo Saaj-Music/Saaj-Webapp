@@ -36,7 +36,7 @@ $('#add').onclick=add
 function theme(){
   const dark=document.documentElement.dataset.theme==='dark'
   $('#appearance').innerHTML=icon(dark?'sun':'moon',20)
-  $('.brand img').src='assets/'+(dark?'VismaadDark':'Vismaad')+'.svg'
+  $('.brand img').src='assets/'+(dark?'SaajDark':'Saaj')+'.svg'
   $('meta[name=theme-color]').content=dark?'#161614':'#f8f6f1'
   $('#appearance').ariaLabel=dark?'Use light mode':'Use dark mode'
   resetView()
@@ -71,9 +71,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stash()})
 setInterval(()=>{if(p.playing)stash()},5000)
 function setTitle(){
   if(!current)return
-  document.title=current.name+' · Vismaad'
+  document.title=current.name+' · Saaj'
   if('mediaSession' in navigator && 'MediaMetadata' in window){
-    navigator.mediaSession.metadata=new MediaMetadata({title:current.name,artist:'Vismaad',artwork:[{src:'assets/harmonium.jpg',type:'image/jpeg'}]})
+    navigator.mediaSession.metadata=new MediaMetadata({title:current.name,artist:'Saaj',artwork:[{src:'assets/harmonium.jpg',type:'image/jpeg'}]})
     for(const [name,handler] of Object.entries({play:()=>p.play(),pause:()=>p.pause(),seekbackward:()=>seek(p.position-5),seekforward:()=>seek(p.position+5),seekto:x=>seek(x.seekTime)})){
       try{navigator.mediaSession.setActionHandler(name,handler)}catch{}
     }
@@ -175,7 +175,7 @@ function beatName(t){
   return t?(current.id==='demo'||manual.name?'':'Est. ')+esc(t.name):'Choose taal'
 }
 function metadata(t,bpm){
-  return `<span>${current.id==='demo'?'Vismaad':'My library'}</span><i></i>${t?beatName(t)+'<i></i>':''}${bpm?Math.round(bpm*p.rate)+' BPM':original?'Free rhythm':'Listening…'}`
+  return `<span>${current.id==='demo'?'Saaj':'My library'}</span><i></i>${t?beatName(t)+'<i></i>':''}${bpm?Math.round(bpm*p.rate)+' BPM':original?'Free rhythm':'Listening…'}`
 }
 function configure(){
   revise();rhythmGrid();p.refreshGuide()
@@ -211,7 +211,7 @@ function updateStatus(){
 }
 const switcher=(action,on,title,disabled=false)=>`<button class="switch" role="switch" aria-label="${title}" aria-checked="${!!on}" data-act="${action}" ${disabled?'disabled':''}></button>`
 function renderPlayer(){
-  if(!current){main.innerHTML='<div class="loading">Opening Vismaad…</div>';return}
+  if(!current){main.innerHTML='<div class="loading">Opening Saaj…</div>';return}
   const t=rhythm?.taal,bpm=rhythm?.bpm
   main.innerHTML=`<section class="hero">
     <div class="eyebrow">${icon('audio-lines',17)} ${current.id==='demo'?'Harmonium study':'Now playing'} <span id="status"></span></div>

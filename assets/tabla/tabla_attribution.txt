@@ -6,14 +6,14 @@ https://doi.org/10.5281/zenodo.4327350
 Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
 https://creativecommons.org/licenses/by/4.0/
 
-Vismaad adapted the recordings by mixing them to mono, filtering low-frequency
+Saaj adapted the recordings by mixing them to mono, filtering low-frequency
 noise, trimming and aligning the attacks, fading the ends and adjusting levels.
 The adapted recordings are also available under CC BY 4.0.
 
 Web edition. The 65 takes below are packed without resampling into strokes.wav.
 
 Practice performance bank · same source and CC BY 4.0 licence as above.
-Mono, onset-aligned, filtered, faded and level-balanced by Vismaad.
+Mono, onset-aligned, filtered, faded and level-balanced by Saaj.
 Da and Dh takes are split into complementary bass and upper bands for tuning.
 
 bol_da_0.wav and bol_da_0_bass.wav  —  Da_Test06.wav

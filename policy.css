@@ -20,7 +20,7 @@
 .vm-doc :is(header,footer,aside) a {color:var(--muted);text-decoration:none;transition:color .16s}
 .vm-doc a:is(:hover,:focus-visible),.vm-doc a[aria-current] {color:var(--ink);text-decoration:underline}
 .vm-doc .doc-home {display:flex;align-items:center;min-height:44px}
-.vm-doc .doc-home img {display:block;width:clamp(108px,13vw,150px);height:auto}
+.vm-doc .doc-home img {display:block;width:clamp(70px,10vw,94px);height:auto}
 [data-theme=dark] .vm-doc .doc-home img {filter:brightness(0) invert(1)}
 .vm-doc header .doc-back {display:inline-flex;align-items:center;gap:.6em;color:var(--ink);font-weight:550;min-height:44px}
 .vm-doc .doc-back svg {width:20px;height:20px;transition:transform .2s}

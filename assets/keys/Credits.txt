@@ -12,9 +12,9 @@ https://creativecommons.org/licenses/by/3.0/
 F♯4 (vaja_66.wav) uses the public high-quality audio preview of “Harmonium-F#4” by cabled_mess, a CC0 1.0 excerpt from Donya Quick’s original recording.
 https://freesound.org/people/cabled_mess/sounds/523862/
 
-Vismaad adapted these samples for keyboard playback by trimming them, filtering low rumble, adjusting pitch and loudness, and crossfading the sustain loops. The adapted tonejs-instruments samples retain CC BY 3.0. The adapted F♯4 sample is released under CC0 1.0.
+Saaj adapted these samples for keyboard playback by trimming them, filtering low rumble, adjusting pitch and loudness, and crossfading the sustain loops. The adapted tonejs-instruments samples retain CC BY 3.0. The adapted F♯4 sample is released under CC0 1.0.
 
-Vismaad • Recorded keyboard and string instruments
+Saaj • Recorded keyboard and string instruments
 
 These 37 samples are adaptations from tonejs-instruments by Nicholaus P. Brosowsky and the original sample contributors. © 2018 Nicholaus P. Brosowsky.
 
@@ -43,7 +43,7 @@ https://freesound.org/people/flcellogrl/packs/12408/
 Original cello recordings also credited under Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
 
-Adaptations for Vismaad
+Adaptations for Saaj
 
 These excerpts were decoded from the cited MP3s, trimmed to three seconds from the attack, faded at the tail, pitch-calibrated by adjusting playback rate and peak-normalized to 0.8. A smooth local rate adjustment also reduces pitch drift on the violin, guitar A2 and electric bass C♯1. The files use mono 16-bit PCM WAV at 44,100 Hz.
 
@@ -93,7 +93,7 @@ Recorded by Mateusz Dąbrowski on a Flight Fireball tenor ukulele.
 https://github.com/freepats/ukulele1
 https://freepats.zenvoid.org/GuitarFamily/ukulele.html
 CC0 1.0 public domain dedication https://creativecommons.org/publicdomain/zero/1.0/
-Vismaad uses C4, E4, G4 and A4, converted to 44.1 kHz mono WAV, levelled, trimmed, faded and pitch calibrated.
+Saaj uses C4, E4, G4 and A4, converted to 44.1 kHz mono WAV, levelled, trimmed, faded and pitch calibrated.
 
 Tabla recordings
 
@@ -103,7 +103,7 @@ https://doi.org/10.5281/zenodo.4327350
 Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
 https://creativecommons.org/licenses/by/4.0/
 
-Vismaad adapted the recordings by mixing them to mono, filtering low-frequency
+Saaj adapted the recordings by mixing them to mono, filtering low-frequency
 noise, trimming and aligning the attacks, fading the ends and adjusting levels.
 The adapted recordings are also available under CC BY 4.0.
 

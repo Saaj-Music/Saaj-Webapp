@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import re
 
 root = Path(__file__).resolve().parents[1]
-archive = root / "dist" / "Vismaad-Web.zip"
+archive = root / "dist" / "Saaj-Web.zip"
 archive.parent.mkdir(parents=True, exist_ok=True)
 assets = {p.relative_to(root).as_posix() for folder in (root, root / "assets", root / "vendor")
           for p in (folder.glob("*") if folder == root else folder.rglob("*"))

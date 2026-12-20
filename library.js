@@ -4,7 +4,7 @@ function database(){
   return db ??= new Promise((resolve,reject)=>{
     const req=indexedDB.open('vismaad-web',1)
     req.onupgradeneeded=()=>{for (const name of ['tracks','files','settings','scores']) req.result.createObjectStore(name)}
-    req.onblocked=()=>reject(Error('Close other Vismaad tabs to finish opening your library.'))
+    req.onblocked=()=>reject(Error('Close other Saaj tabs to finish opening your library.'))
     req.onerror=()=>reject(req.error)
     req.onsuccess=()=>resolve(req.result)
   })
