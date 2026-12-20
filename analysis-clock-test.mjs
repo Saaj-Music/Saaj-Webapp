@@ -33,3 +33,25 @@ for(const frequency of [75,98,140,270,440,1100]){
   assert(reading.beats.length>=18)
 }
 console.log('Five attack clocks and six unaccented pulse controls passed.')
+
+// Only nine matras of Jhaptal are available. The melody approaches
+// its held note on sam and there is no second cycle to calibrate it.
+for(const bpm of [58,68,79,90,110]){
+  const count=Math.round(60*RATE/bpm)
+  const bass=[1,0,1,1,0,-1,-1,1,1,0],phase=4
+  const audio=new Float32Array(count*9+2205)
+  for(let i=0;i<9;i++){
+    const offset=2205+i*count
+    const pitch=i===phase-1?329.6:261.63
+    for(let j=0;j<count;j++){
+      const t=j/RATE
+      audio[offset+j]=(.31+.25*bass[(i+10-phase)%10])*Math.sin(2*Math.PI*86*t)*Math.exp(-15*t)
+        +.28*Math.sin(2*Math.PI*1152*t)*Math.exp(-46*t)+.06*Math.sin(2*Math.PI*pitch*t)
+    }
+  }
+  const {taal,sam,beats}=rhythm(audio)
+  assert.equal(taal,'Jhaptal')
+  assert.equal(sam,phase)
+  assert(Math.abs(beats[sam]-(2205+phase*count)/RATE)<.02)
+}
+console.log('Five incomplete Jhaptal cycles passed.')

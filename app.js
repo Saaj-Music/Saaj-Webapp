@@ -124,14 +124,14 @@ async function openTrack(track,file,autoplay=false){
     else route()
     const stored=track.id==='demo'?await fetch('assets/yaman.json').then(r=>r.json()):await db.read('scores',track.id).catch(()=>null)
     if(token!==generation)return
-    const cached=track.id==='demo'||stored?.version===3?stored:null
+    const cached=track.id==='demo'||stored?.version===4?stored:null
     const result=cached?.notes?cached:await analyze(buffer,f=>{if(token===generation){progress='Analysing · '+Math.round(f*100)+'%';updateStatus()}},controller.signal)
     if(token!==generation)return
-    // Version 2 corrections refer to note indices. Preserve the corrected
+    // Earlier corrections refer to note indices. Preserve the corrected
     // line and refresh timing separately so indices cannot move under edits.
     const edited=stored?.notes&&!cached&&Object.keys(edits).some(k=>k.startsWith('-1:'))
     original=edited?{...result,notes:stored.notes}:result
-    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:3}).catch(()=>{})
+    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:4}).catch(()=>{})
     if(track.tonic==null)p.tonic=original.tonic??60
     progress='';track.ready=true;shown=original;configure();stash()
   }catch(e){

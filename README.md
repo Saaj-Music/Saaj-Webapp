@@ -31,6 +31,8 @@ The contact details are centralised in [theme.js](theme.js). Review [privacy](pr
 
 ## Development checks
 
+[Detection in 0.54](Checks/Detection54.md) compares short phrases, slow counts, tempo changes and whole performances.
+
 [Detection in 0.53](Checks/Detection53.md) explains the new octave and taal checks, their measured gains and the remaining errors.
 
 Use Node 22.18 or newer from this directory in the source tree.
