@@ -271,3 +271,10 @@ dialog.take{max-width:min(94vw,760px)}
 #takeLine{display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));height:auto}
 #takeLine button{min-height:52px}
 @media(max-width:420px){.take .dialog-content{padding:4px 14px 18px}.take .btn{padding-inline:10px;font-size:13px}}
+
+.sa-list{display:grid;gap:2px;margin:10px 0 14px;max-height:32vh;overflow:auto}
+.sa-marker{display:grid;grid-template-columns:1fr minmax(72px,1.5fr) 42px;gap:6px;align-items:center;border-radius:12px;padding:3px 6px}
+.sa-marker.current{background:var(--soft)}
+.sa-marker .text-btn{font-variant-numeric:tabular-nums}
+dialog .sa-marker select{margin:0}
+#autoSa{margin-inline-start:8px}

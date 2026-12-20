@@ -31,6 +31,8 @@ The contact details are centralised in [theme.js](theme.js). Review [privacy](pr
 
 ## Development checks
 
+[Sa tracking in 0.55](Checks/Detection55.md) covers changing scale, manual markers and playback tests.
+
 [Detection in 0.54](Checks/Detection54.md) compares short phrases, slow counts, tempo changes and whole performances.
 
 [Detection in 0.53](Checks/Detection53.md) explains the new octave and taal checks, their measured gains and the remaining errors.
@@ -39,6 +41,7 @@ Use Node 22.18 or newer from this directory in the source tree.
 
 ```sh
 node analysis-test.mjs
+node analysis-scale-test.mjs
 node analysis-register-test.mjs
 node analysis-clock-test.mjs
 node beat-guide-test.mjs

@@ -47,7 +47,7 @@ $('#appearance').onclick=()=>{
   try{localStorage.setItem('vismaad-theme',root.dataset.theme)}catch{}
   theme()
 }
-const api={context,toast,pause:()=>p.pause(),tonic:()=>p.tonic+p.shift||60,sound:(...args)=>sound(context(),...args)}
+const api={context,toast,pause:()=>p.pause(),tonic:()=>p.playingSa(),sound:(...args)=>sound(context(),...args)}
 function dialog(title,body,kind=''){
   modal.className=kind
   modal.innerHTML=`<header class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2>${btn('close','x','Close')}</header><div class="dialog-content">${body}</div>`
@@ -62,7 +62,7 @@ modal.addEventListener('click',e=>{
 })
 function stash(){
   if(!current||!saved||current.file)return
-  Object.assign(current,{time:p.position,rate:p.rate,shift:p.shift,tonic:original?p.tonic:current.tonic,loop:p.loop,detail,edits,manual})
+  Object.assign(current,{time:p.position,rate:p.rate,shift:p.shift,tonic:original?p.sectionsSa[0].tonic:current.tonic,sectionsSa:original?p.sectionsSa:current.sectionsSa,fixedSa:p.fixedSa,loop:p.loop,detail,edits,manual})
   if(current.id==='demo')db.put('settings','demo',current).catch(()=>{})
   else if(tracks.includes(current))db.put('tracks',current.id,current).catch(()=>{saved=false;toast('Changes could not be saved on this device.')})
 }
@@ -114,7 +114,7 @@ async function openTrack(track,file,autoplay=false){
     peaks=makeWave(buffer)
     source=-1;detail=track.detail??'Playable';edits=track.edits??{};manual=track.manual??{}
     sourceScores=new Map()
-    Object.assign(p,{buffer,useParts:false,stems:[],gains:[],solo:-1,mode:'Audio',drums:false,rate:track.rate||1,shift:track.shift||0,tonic:track.tonic??60,
+    Object.assign(p,{buffer,useParts:false,stems:[],gains:[],solo:-1,mode:'Audio',drums:false,rate:track.rate||1,shift:track.shift||0,sectionsSa:track.sectionsSa??[{start:0,tonic:track.tonic??60}],fixedSa:track.fixedSa??null,
       time:clamp(track.time||0,0,buffer.duration-.001),loop:track.loop??null,notes:[],hits:[]})
     original=shown=rhythm=null;regions=[];zoom=false;activity=null;progress='Finding notes…'
     setTitle()
@@ -124,16 +124,22 @@ async function openTrack(track,file,autoplay=false){
     else route()
     const stored=track.id==='demo'?await fetch('assets/yaman.json').then(r=>r.json()):await db.read('scores',track.id).catch(()=>null)
     if(token!==generation)return
-    const cached=track.id==='demo'||stored?.version===4?stored:null
+    const cached=track.id==='demo'||stored?.version===5?stored:null
     const result=cached?.notes?cached:await analyze(buffer,f=>{if(token===generation){progress='Analysing · '+Math.round(f*100)+'%';updateStatus()}},controller.signal)
     if(token!==generation)return
     // Earlier corrections refer to note indices. Preserve the corrected
     // line and refresh timing separately so indices cannot move under edits.
     const edited=stored?.notes&&!cached&&Object.keys(edits).some(k=>k.startsWith('-1:'))
     original=edited?{...result,notes:stored.notes}:result
-    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:4}).catch(()=>{})
-    if(track.tonic==null)p.tonic=original.tonic??60
+    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:5}).catch(()=>{})
+    // In old libraries the estimate and an override shared one field.
+    // Keep the user's explicit correction if it differed from that estimate.
+    if(!track.manualSa&&!track.sectionsSa&&track.tonic!=null&&stored?.tonic!==track.tonic)
+      track.manualSa=[{start:0,tonic:track.tonic}]
+    p.sectionsSa=track.manualSa??original.sectionsSa??[{start:0,tonic:original.tonic??60}]
+    if(p.fixedSa!=null)p.restart()
     progress='';track.ready=true;shown=original;configure();stash()
+    if(modal.open&&$('#saMode'))scale()
   }catch(e){
     if(token!==generation)return
     progress=''
@@ -215,7 +221,7 @@ function renderPlayer(){
     <div class="wave-area"><canvas class="wave" role="slider" aria-label="Recording position" tabindex="0"></canvas></div>
     <div class="times"><button data-act="time" class="elapsed"></button><button data-act="zoom" class="zoom">${icon(zoom?'shrink':'expand',14)}${zoom?'Whole track':'Zoom to 10s'}</button><span>${stamp(p.duration)}</span></div>
     <div class="tools">
-      <button data-act="scale">${icon('music-2')}Sa <b>${pc(p.tonic)}${p.shift?' → '+pc(p.tonic+p.shift):''}</b>${icon('chevron-down',15)}</button>
+      <button data-act="scale">${icon('music-2')}Sa <b>${scaleLabel(p.position)}</b>${icon('chevron-down',15)}</button>
       <button data-act="speed">${icon('gauge')}<b>${p.rate}×</b>${icon('chevron-down',15)}</button>
       <button data-act="loop" class="${p.loop?'active':''}">${icon('repeat')}<span id="loopLabel">${p.loop?stamp(p.loop[0])+' – '+stamp(p.loop[1]):'Loop'}</span></button>
       <button data-act="parts" class="${p.stems.length?'active':''}">${icon('sliders-vertical')}<span id="partsLabel">Parts</span></button>
@@ -240,10 +246,10 @@ function renderPlayer(){
       <div class="row beat-foot"><span id="beatCount"></span><button class="text-btn" data-act="practise">Practise ${icon('arrow-up-right',15)}</button></div>
     </section>
   </div>`
-  keyboard=mountKeyboard($('#keys'),api,{instrument:p.instrument,tonic:p.tonic+p.shift,autoFollow:true,onNote:m=>{
+  keyboard=mountKeyboard($('#keys'),api,{instrument:p.instrument,tonic:p.playingSa(),autoFollow:true,onNote:m=>{
     if(p.playing)return
     const i=atNote(),n=p.notes[i]
-    if(n&&m===n.midi+p.shift&&p.notes[i+1])seek(p.notes[i+1].start)
+    if(n&&m===n.midi+p.shiftAt(p.position>=n.start&&p.position<n.end?p.position:n.start)&&p.notes[i+1])seek(p.notes[i+1].start)
   }})
   $('#detail').onchange=e=>{clearDemo();detail=e.target.value;revise();p.refreshGuide();resetView();stash()}
   $('#source').onchange=e=>transcribe(Number(e.target.value))
@@ -261,7 +267,7 @@ function fillBeats(){
 function drawDock(){
   if(!current)return
   dock.innerHTML=`<div class="wrap player-bar">
-   <a class="dock-track" href="#player"><img src="assets/harmonium.jpg" alt=""><span><b>${esc(current.name)}</b><small>${pc(p.tonic+p.shift)} · ${p.rate}×${p.loop?' · Loop':''}</small></span></a>
+   <a class="dock-track" href="#player"><img src="assets/harmonium.jpg" alt=""><span><b>${esc(current.name)}</b><small>${pc(p.playingSa())} · ${p.rate}×${p.loop?' · Loop':''}</small></span></a>
    <div class="dock-transport">${btn('back','rotate-ccw','Back 5 seconds','skip')}${btn('play','play','Play','play')}${btn('forward','rotate-cw','Forward 5 seconds','skip')}</div>
    <div class="dock-wave"><button class="elapsed" data-act="time"></button><canvas class="wave" role="slider" tabindex="0" aria-label="Player position"></canvas><span>${stamp(p.duration)}</span></div>
    <div class="mix-modes" role="group" aria-label="Listen to">${['Audio','Both','Guide keys'].map(mode=>`<button data-mode="${mode}" aria-pressed="${mode===p.mode}">${mode}</button>`).join('')}</div>
@@ -269,13 +275,13 @@ function drawDock(){
   </div>`
   resetView()
 }
-let lastNote=-2,lastHit=-2,lastPlay,lastTime=-1,segmentStart=0,segmentEnd=0,drag,rafTime=0
-function resetView(){lastNote=lastHit=-2;lastPlay=null;lastTime=-1}
+let lastSa=-1,lastNote=-2,lastHit=-2,lastPlay,lastTime=-1,segmentStart=0,segmentEnd=0,drag,rafTime=0
+function resetView(){lastSa=-1;lastNote=lastHit=-2;lastPlay=null;lastTime=-1}
 function atNote(t=p.position){
   const i=upper(p.notes,t+.005,x=>x.start)-1
   return clamp(i>=0&&p.notes[i].end<t-.005&&!p.playing&&!preview?i+1:i,0,p.notes.length-1)
 }
-function drawNote(i){
+function drawNote(i,t=p.position){
   if(!$('#phrase'))return
   const n=p.notes[i],size=$('#phrase').clientWidth<470?5:8
   if(!n){
@@ -285,11 +291,12 @@ function drawNote(i){
   segmentStart=Math.floor(i/size)*size
   segmentEnd=Math.min(p.notes.length,segmentStart+size)
   $('#phrase').innerHTML=p.notes.slice(segmentStart,segmentEnd).map((note,j)=>{
-    const m=note.midi+p.shift
-    return `<button data-note="${segmentStart+j}" class="${segmentStart+j===i?'lit':''}" aria-label="${esc(noteName(m))} at ${stamp(note.start)}"><b>${swarName(m,p.tonic+p.shift)}</b><small>${noteName(m)}</small></button>`
+    const at=note===n&&t>=note.start&&t<note.end?t:note.start
+    const m=note.midi+p.shiftAt(at)
+    return `<button data-note="${segmentStart+j}" class="${segmentStart+j===i?'lit':''}" aria-label="${esc(noteName(m))} at ${stamp(note.start)}"><b>${swarName(note.midi,p.saAt(at))}</b><small>${noteName(m)}</small></button>`
   }).join('')
   $('#counter').textContent=(i+1)+' / '+p.notes.length
-  keyboard?.highlight([n.midi,...(p.chords?n.supporting||[]:[])].map(m=>m+p.shift))
+  keyboard?.highlight([n.midi,...(p.chords?n.supporting||[]:[])].map(m=>m+p.shiftAt(t>=n.start&&t<n.end?t:n.start)))
 }
 function drawWave(canvas,t){
   const big=!!canvas.closest('.hero'),w=canvas.clientWidth,h=canvas.clientHeight
@@ -312,6 +319,17 @@ function drawWave(canvas,t){
     c.fillStyle=i*step<x?played:style.getPropertyValue('--unplayed')
     if(c.roundRect){c.beginPath();c.roundRect(i*step,(h-y)/2,step*.62,y,2);c.fill()}
     else c.fillRect(i*step,(h-y)/2,step*.62,y)
+  }
+  for(const {start:time,tonic} of p.sectionsSa.slice(1)){
+    const u=(time-start)*w/span
+    if(u<0||u>w)continue
+    c.fillStyle=played;c.fillRect(u,0,1,h)
+    if(big){
+      c.font='600 11px DM, sans-serif'
+      const name=pc(tonic),box=c.measureText(name).width+8
+      c.fillRect(u,0,box,16);c.fillStyle=getComputedStyle(document.body).getPropertyValue('--paper')
+      c.fillText(name,u+4,12)
+    }
   }
   c.fillStyle=played;c.fillRect(clamp(x-1,0,w-2),0,2,h)
   canvas.setAttribute('aria-valuemin','0');canvas.setAttribute('aria-valuemax',p.duration)
@@ -336,8 +354,17 @@ function animate(now){
   lastTime=t
   all('.elapsed').forEach(el=>el.textContent=stamp(t))
   all('canvas.wave').forEach(el=>drawWave(el,t))
+  const cursor=p.saIndex(t)
+  if(cursor!==lastSa){
+    lastSa=cursor;lastNote=-2
+    const tag=$('[data-act="scale"] b')
+    if(tag)tag.textContent=scaleLabel(t)
+    const sub=$('.dock-track small')
+    if(sub)sub.textContent=pc(p.playingSa(t))+' · '+p.rate+'×'
+    keyboard?.set({tonic:p.playingSa(t)})
+  }
   const i=atNote(t)
-  if(i!==lastNote){drawNote(i);lastNote=i}
+  if(i!==lastNote){drawNote(i,t);lastNote=i}
   const region=regionAt(t)
   if(region&&region!==rhythm){
     rhythm=region;lastHit=-2
@@ -559,25 +586,73 @@ async function transcribe(index){
     configure()
   }catch(e){if(g===generation&&taskID===token){activity=null;toast(e.message);if(room==='player')drawRoom()}}
 }
+function scaleLabel(t){
+  const base=pc(p.saAt(t))
+  return base+(p.shiftAt(t)?' → '+pc(p.playingSa(t)):'')
+}
 function scale(){
-  const base=p.tonic
-  dialog('Change scale',`<div class="scale-read"><small>Original Sa</small><small>Playing Sa</small><b>${noteName(base)}</b><b id="target">${noteName(base+p.shift)}</b></div>
+  const track=current,at=p.position
+  const pitchOptions=value=>options(Array.from({length:12},(_,i)=>pc(i+60)),value%12)
+  const locked=p.fixedSa!=null
+  const marker=t=>stamp(t)+'.'+String(Math.floor(t*100)%100).padStart(2,'0')
+  dialog('Change scale',`<div class="scale-read"><small>Original Sa · ${stamp(at)}</small><small>Playing Sa</small><b>${pc(p.saAt(at))}</b><b id="target"></b></div>
     <div class="stepper"><button id="down" class="btn" aria-label="Down one semitone">−</button><span></span><button id="up" class="btn" aria-label="Up one semitone">+</button></div>
     <div class="row"><button class="btn" id="lower">− Octave</button><button class="btn" id="higher">+ Octave</button></div>
-    <details><summary>Correct original Sa</summary><select id="root" aria-label="Original scale">${options(Array.from({length:36},(_,i)=>noteName(i+42)),base-42)}</select></details>
+    <label>Across sections<select id="saMode" ${!original?'disabled':''}><option value="follow">Follow original scale changes</option><option value="fixed" ${locked?'selected':''}>Keep one playing Sa</option></select></label>
+    <details ${p.sectionsSa.length>1?'open':''}><summary>Original Sa · ${p.sectionsSa.length} ${p.sectionsSa.length>1?'sections':'section'}</summary>
+      <div class="sa-list">${p.sectionsSa.map(({start,tonic},i)=>`
+        <div class="sa-marker ${i===p.saIndex(at)?'current':''}">
+          <button class="text-btn" data-jump-sa="${i}" aria-label="Go to ${marker(start)}">${marker(start)}</button>
+          <select id="${i?'sa'+i:'root'}" data-edit-sa="${i}" ${!original?'disabled':''} aria-label="Original Sa at ${marker(start)}">${pitchOptions(tonic)}</select>
+          ${i?`<button data-remove-sa="${i}" ${!original?'disabled':''} class="icon-btn" aria-label="Remove change at ${marker(start)}">${icon('x',16)}</button>`:''}
+        </div>`).join('')}</div>
+      <button class="btn" id="insertSa" ${!original||p.duration-at<.25||p.sectionsSa.some(s=>Math.abs(s.start-at)<.25)?'disabled':''}>Add change at ${marker(at)}</button>
+      ${track.manualSa&&original?'<button class="text-btn" id="autoSa">Restore estimates</button>':''}
+      <p class="hint">Tap a time to jump there. Set Sa from that point until the next marker.</p>
+    </details>
     <div class="row"><button class="btn" id="reset">Original pitch</button><button class="btn primary" data-act="close">Done</button></div>`)
   const render=()=>{
-    $('#target').textContent=noteName(p.tonic+p.shift)
-    $('.stepper span').textContent=(p.shift>0?'+':'')+p.shift+' semitones'
-    for(const [id,delta] of Object.entries({down:-1,up:1,lower:-12,higher:12}))$('#'+id).disabled=Math.abs(p.shift+delta)>12
+    $('#target').textContent=pc(p.playingSa(at))
+    const delta=p.shiftAt(at)
+    $('.stepper span').textContent=(delta>0?'+':'')+delta+' semitones'
+    for(const [id,d] of Object.entries({down:-1,up:1,lower:-12,higher:12}))$('#'+id).disabled=Math.abs(p.shift+d)>12
   }
   function apply(shift){
-    p.shift=shift;render()
-    p.restart();drawRoom();drawDock();stash()
+    p.shift=shift
+    p.fixedSa=$('#saMode').value==='fixed'?p.sectionsSa[0].tonic+shift:null
+    render();p.restart();drawRoom();drawDock();stash()
   }
   for(const [id,delta] of Object.entries({down:-1,up:1,lower:-12,higher:12}))$('#'+id).onclick=()=>apply(p.shift+delta)
-  $('#reset').onclick=()=>apply(0)
-  $('#root').onchange=e=>{p.tonic=42+Number(e.target.value);current.tonic=p.tonic;scale();drawRoom();drawDock();p.refreshGuide();stash()}
+  $('#reset').onclick=()=>{$('#saMode').value='follow';apply(0)}
+  $('#saMode').onchange=()=>{
+    // Keep the current sounding pitch class while changing behaviour.
+    let shift=$('#saMode').value==='fixed'?p.shift+p.offsetAt(at):p.shiftAt(at)
+    while(shift>12)shift-=12
+    while(shift< -12)shift+=12
+    apply(shift)
+  }
+  function replace(sections){
+    if(track!==current)return
+    track.manualSa=sections
+    p.sectionsSa=sections??original?.sectionsSa??[{start:0,tonic:original?.tonic??60}]
+    if(p.fixedSa!=null){
+      let delta=p.fixedSa-p.sectionsSa[0].tonic
+      if(delta>12)delta-=12
+      if(delta< -12)delta+=12
+      p.shift=delta;p.fixedSa=p.sectionsSa[0].tonic+delta
+      p.restart()
+    }else p.refreshGuide()
+    drawRoom();drawDock();stash();scale()
+    $('dialog details').open=true
+  }
+  all('[data-jump-sa]').forEach(el=>el.onclick=()=>{modal.close();seek(p.sectionsSa[+el.dataset.jumpSa].start)})
+  all('[data-remove-sa]').forEach(el=>el.onclick=()=>replace(p.sectionsSa.filter((_,i)=>i!==+el.dataset.removeSa)))
+  all('[data-edit-sa]').forEach(el=>el.onchange=()=>replace(p.sectionsSa.map((s,i)=>i===+el.dataset.editSa?{...s,tonic:60+Number(el.value)}:s)))
+  $('#insertSa').onclick=()=>{
+    replace([...p.sectionsSa,{start:at,tonic:p.saAt(at)}].sort((a,b)=>a.start-b.start))
+    $('#sa'+p.saIndex(at))?.focus()
+  }
+  if($('#autoSa'))$('#autoSa').onclick=()=>replace(null)
   render()
 }
 function volumes(){
@@ -660,7 +735,9 @@ async function hear(){
   resetView();stash()
   for(const n of notes){
     const pitches=[n.midi,...(p.chords?n.supporting||[]:[])]
-    pitches.forEach((m,i)=>demonstration.push(sound(c,m+p.shift,(n.end-n.start)/p.rate,(i?.36:.85)*p.guideVolume,when+(n.start-start)/p.rate,p.instrument)))
+    for(const {a,b,shift} of p.spans(n.start,n.end)){
+      pitches.forEach((m,i)=>demonstration.push(sound(c,m+shift,(b-a)/p.rate,(i?.36:.85)*p.guideVolume,when+(a-start)/p.rate,p.instrument)))
+    }
   }
 }
 function teachPhrase(){
@@ -672,20 +749,21 @@ function teachPhrase(){
   dialog('Play your version',`<p class="hint">Tap a note, then play its replacement. The timing stays the same.</p>
     <div id="takeLine" class="phrase"></div><div id="takeKeys"></div>
     <div class="row"><button id="undoPhrase" class="btn">Restore original</button><button id="applyPhrase" class="btn primary">Save phrase</button></div>`,'take')
-  const kb=mountKeyboard($('#takeKeys'),api,{instrument:p.instrument,tonic:p.tonic+p.shift,
+  const kb=mountKeyboard($('#takeKeys'),api,{instrument:p.instrument,tonic:p.playingSa(),
     onNote(m){
-      pitches[pos]=m-p.shift
+      pitches[pos]=m-p.shiftAt(group[pos].start)
       pos=Math.min(pos+1,group.length-1)
       refresh()
     }
   })
   modal.addEventListener('close',()=>kb.destroy(),{once:true})
   function refresh(){
-    $('#takeLine').innerHTML=pitches.map((m,i)=>`<button aria-pressed="${i===pos}" class="${i===pos?'lit':''}"><b>${swarName(m,p.tonic)}</b><small>${noteName(m+p.shift)}</small></button>`).join('')
+    $('#takeLine').innerHTML=pitches.map((m,i)=>`<button aria-pressed="${i===pos}" class="${i===pos?'lit':''}"><b>${swarName(m,p.saAt(group[i].start))}</b><small>${noteName(m+p.shiftAt(group[i].start))}</small></button>`).join('')
     all('#takeLine button').forEach((el,i)=>el.onclick=()=>{
-      pos=i;refresh();sound(context(),pitches[i]+p.shift,.45,.8,context().currentTime,p.instrument)
+      pos=i;refresh();sound(context(),pitches[i]+p.shiftAt(group[i].start),.45,.8,context().currentTime,p.instrument)
     })
-    kb.highlight([pitches[pos]+p.shift])
+    kb.set({tonic:p.playingSa(group[pos].start)})
+    kb.highlight([pitches[pos]+p.shiftAt(group[pos].start)])
   }
   function save(reset){
     modal.close()
@@ -712,10 +790,10 @@ function correct(){
    <div class="row"><button class="btn" id="lower">− Octave</button><button class="btn" id="higher">+ Octave</button></div>
    <button id="teach" class="btn">Play a replacement phrase</button>
    <div class="row"><button class="btn" id="undo">Reset</button><button class="btn primary" id="apply">Save note</button></div>`)
-  const show=()=>$('.stepper strong').textContent=noteName(midi+p.shift)+' · '+swarName(midi,p.tonic)
+  const show=()=>$('.stepper strong').textContent=noteName(midi+p.shiftAt(n.start))+' · '+swarName(midi,p.saAt(n.start))
   show()
   for(const [name,d] of Object.entries({down:-1,up:1,lower:-12,higher:12}))$('#'+name).onclick=()=>{
-    midi=clamp(midi+d,24,96);show();sound(context(),midi+p.shift,.55,.75,context().currentTime,p.instrument)
+    midi=clamp(midi+d,24,96);show();sound(context(),midi+p.shiftAt(n.start),.55,.75,context().currentTime,p.instrument)
   }
   const done=()=>{configure();stash();modal.close()}
   $('#teach').onclick=teachPhrase
@@ -740,7 +818,7 @@ const actions={
   time:()=>timeForm(false),loop:()=>timeForm(true),zoom:()=>{zoom=!zoom;drawRoom()},
   scale,speed,parts,volume:volumes,drumVolume:volumes,options:guide,full:toggleFull,correct,hear,
   drums:async()=>{p.drums=!p.drums;const b=$('[data-act=drums]');b.setAttribute('aria-checked',p.drums);if(p.drums)await prepareTabla(context());p.refreshGuide()},
-  taal:chooseRhythm,practise:()=>{if(!rhythm)return toast("Timing is still being analysed.");nextTabla={name:rhythm.taal?.name,variation:rhythm.taal?.patterns[manual.variation??rhythm?.variant??0]?.name,bpm:rhythm.bpm*p.rate,tonic:p.tonic+p.shift};location.hash='tabla'},
+  taal:chooseRhythm,practise:()=>{if(!rhythm)return toast("Timing is still being analysed.");nextTabla={name:rhythm.taal?.name,variation:rhythm.taal?.patterns[manual.variation??rhythm?.variant??0]?.name,bpm:rhythm.bpm*p.rate,tonic:p.playingSa()};location.hash='tabla'},
   favs:()=>{fav=!fav;library()},manage,
   open:t=>{if(t===current){location.hash='player';p.play()}else openTrack(t,null,true)},
   favorite:t=>{
@@ -760,7 +838,7 @@ document.addEventListener('click',e=>{
   }else if(note!=null){
     const n=p.notes[+note]
     seek(n.start)
-    if(!p.playing)sound(context(),n.midi+p.shift,.45,.8,context().currentTime,p.instrument)
+    if(!p.playing)sound(context(),n.midi+p.shiftAt(n.start),.45,.8,context().currentTime,p.instrument)
   }else{
     const id=b.closest('[data-track]')?.dataset.track
     actions[act]?.(id?tracks.find(t=>t.id===id):current)
