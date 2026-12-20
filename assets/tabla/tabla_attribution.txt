@@ -1,0 +1,73 @@
+Tabla recordings
+
+Subodh Deolekar, “Tabla strokes dataset” (2020), Zenodo.
+https://doi.org/10.5281/zenodo.4327350
+
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+Vismaad adapted the recordings by mixing them to mono, filtering low-frequency
+noise, trimming and aligning the attacks, fading the ends and adjusting levels.
+The adapted recordings are also available under CC BY 4.0.
+
+Web edition. The 65 takes below are packed without resampling into strokes.wav.
+
+Practice performance bank · same source and CC BY 4.0 licence as above.
+Mono, onset-aligned, filtered, faded and level-balanced by Vismaad.
+Da and Dh takes are split into complementary bass and upper bands for tuning.
+
+bol_da_0.wav and bol_da_0_bass.wav  —  Da_Test06.wav
+bol_da_1.wav and bol_da_1_bass.wav  —  Da_Test03.wav
+bol_da_2.wav and bol_da_2_bass.wav  —  Da_Test05.wav
+bol_da_3.wav and bol_da_3_bass.wav  —  Da_Test02.wav
+bol_da_4.wav and bol_da_4_bass.wav  —  Da_Test04.wav
+bol_dh_0.wav and bol_dh_0_bass.wav  —  Dh_Test03.wav
+bol_dh_1.wav and bol_dh_1_bass.wav  —  Dh_Test02.wav
+bol_dh_2.wav and bol_dh_2_bass.wav  —  Dh_Test01.wav
+bol_dh_3.wav and bol_dh_3_bass.wav  —  Dh_Test05.wav
+bol_dh_4.wav and bol_dh_4_bass.wav  —  Dh_Test04.wav
+bol_ge_0.wav  —  Ge_Test24.wav
+bol_ge_1.wav  —  Ge_Test16.wav
+bol_ge_2.wav  —  Ge_Test03.wav
+bol_ge_3.wav  —  Ge_Test02.wav
+bol_ge_4.wav  —  Ge_Test01.wav
+bol_na_0.wav  —  Na_Test01.wav
+bol_na_1.wav  —  Na_Test02.wav
+bol_na_2.wav  —  Na_Test03.wav
+bol_na_3.wav  —  Na_Test04.wav
+bol_na_4.wav  —  Na_Test05.wav
+bol_tin_0.wav  —  Tin_Test05.wav
+bol_tin_1.wav  —  Tin_Test04.wav
+bol_tin_2.wav  —  Tin_Test02.wav
+bol_tin_3.wav  —  Tin_Test03.wav
+bol_tin_4.wav  —  Tin_Test01.wav
+bol_ka_0.wav  —  Ka_Test02.wav
+bol_ka_1.wav  —  Ka_Test01.wav
+bol_ka_2.wav  —  Ka_Test03.wav
+bol_ka_3.wav  —  Ka_Test05.wav
+bol_ka_4.wav  —  Ka_Test04.wav
+bol_ti_0.wav  —  Ti_Test05.wav
+bol_ti_1.wav  —  Ti_Test03.wav
+bol_ti_2.wav  —  Ti_Test07.wav
+bol_ti_3.wav  —  Ti_Test01.wav
+bol_ti_4.wav  —  Ti_Test02.wav
+bol_ta_0.wav  —  Ta_Test05.wav
+bol_ta_1.wav  —  Ta_Test01.wav
+bol_ta_2.wav  —  Ta_Test03.wav
+bol_ta_3.wav  —  Ta_Test04.wav
+bol_ta_4.wav  —  Ta_Test02.wav
+bol_di_0.wav  —  Di_Test04.wav
+bol_di_1.wav  —  Di_Test03.wav
+bol_di_2.wav  —  Di_Test05.wav
+bol_di_3.wav  —  Di_Test01.wav
+bol_di_4.wav  —  Di_Test02.wav
+bol_tu_0.wav  —  Tu_Test05.wav
+bol_tu_1.wav  —  Tu_Test04.wav
+bol_tu_2.wav  —  Tu_Test02.wav
+bol_tu_3.wav  —  Tu_Test03.wav
+bol_tu_4.wav  —  Tu_Test01.wav
+bol_tr_0.wav  —  Tr_Test03.wav
+bol_tr_1.wav  —  Tr_Test04.wav
+bol_tr_2.wav  —  Tr_Test01.wav
+bol_tr_3.wav  —  Tr_Test05.wav
+bol_tr_4.wav  —  Tr_Test02.wav

@@ -1,0 +1,65 @@
+.vk-room,.vk-instrument { min-width:0; width:100%; color:var(--ink); }
+.vk-room { padding:6px 0 20px; }
+.vk-room .vk-tools,.vk-room .vk-options { display:flex; align-items:center; flex-wrap:wrap; gap:14px; }
+.vk-room .vk-tools { align-items:end; }
+.vk-room .vk-tools label { display:grid; gap:7px; color:var(--muted); font-weight:500; font-size:.8rem; }
+.vk-room .vk-tools select { color:var(--ink); min-height:42px; font:inherit; font-size:.95rem; }
+.vk-room [data-expand],.vk-room .vk-options label { margin-left:auto; }
+.vk-room .vk-readout { min-height:clamp(100px,18vh,180px); display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; padding:18px 2px; }
+.vk-room [data-swar] { font:400 clamp(42px,5.8vw,82px)/1 var(--serif); letter-spacing:-.04em; }
+.vk-room [data-vk-note] { color:var(--muted); font-size:clamp(18px,2vw,28px); }
+.vk-room .vk-options { margin:20px 0; }
+.vk-room .vk-options label { font-size:.84rem; color:var(--muted); display:flex; align-items:center; gap:12px; }
+.vk-room .vk-options button[aria-pressed=true] { background:var(--ink); color:var(--paper); border-color:transparent; }
+.vk-room .vk-shortcuts { text-align:center; color:var(--muted); font-size:.82rem; line-height:1.75; }
+.vk-room kbd { color:var(--ink); padding:4px 6px; border:1px solid var(--line); border-radius:5px; }
+.vk-instrument { background:linear-gradient(130deg,#2b2824,#171614 70%); border-radius:16px; overflow:hidden; padding:0 9px 12px; box-sizing:border-box; color:#fff5df; user-select:none; -webkit-user-select:none; box-shadow:inset 0 1px #fff2,0 3px 0 #080806; }
+.vk-instrument .vk-range { display:flex; align-items:center; justify-content:space-between; height:44px; }
+.vk-instrument .vk-range button { padding:0 8px; height:100%; font-family:inherit; font-size:13px; font-weight:500; color:#f8f2e6; border:0; background:none; cursor:pointer; }
+.vk-instrument .vk-range [data-home] { font-variant-numeric:tabular-nums; color:#f5c184; letter-spacing:.03em; }
+.vk-instrument button:disabled { opacity:.5; }
+.vk-bed { display:block; position:relative; min-width:0; width:100%; height:clamp(142px,21vh,235px); container-type:inline-size; touch-action:none; -webkit-touch-callout:none; border-top:3px solid #76311f; }
+.vk-bed button.vk-key { position:absolute; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:3px; min-width:0; min-height:0; margin:0; top:0; padding:0 0 16px; height:100%; background:linear-gradient(180deg,#cec7b9 0%,#eee8de 6%,#fcf8f0 54%,#f9f4eb 98%,#ded5c6); color:#28231f; border:1px solid #292621; border-top:0; border-radius:1px 1px 6px 6px; cursor:pointer; font-family:inherit; font-size:clamp(11px,3cqw,15px); font-weight:600; line-height:1.15; box-shadow:inset 0 -5px 0 #beb6a9,inset 1px 0 1px #fff8; touch-action:none; -webkit-tap-highlight-color:transparent; transition:background-color .1s; }
+.vk-bed button.vk-black { height:61%; z-index:1; padding-bottom:13px; background:linear-gradient(90deg,#24221f,#34312d 12%,#211f1c 80%,#141310); color:#fff8eb; font-size:clamp(10px,2.7cqw,13px); box-shadow:inset 0 -6px 0 #11100e,inset 0 -7px 0 #fff2,1px 5px 4px #18140b4a; border:1px solid #141310; border-top:0; border-radius:0 0 4px 4px; }
+.vk-bed .vk-key small { font-size:.81em; font-weight:500; opacity:.71; }
+.vk-bed .vk-tonic span { color:#ad3914; }
+.vk-bed .vk-black.vk-tonic span { color:#ffc685; }
+.vk-bed button.vk-guide,.vk-bed button.vk-played { background:linear-gradient(#d8873c,#ffca80); box-shadow:inset 0 -4px #b76b27; color:#3c1d0a; }
+.vk-bed button.vk-played { background:linear-gradient(#dd531b,#f17e42); box-shadow:inset 0 -3px #9f3812; transform:translateY(2px); color:#20110b; }
+.vk-bed :is(.vk-guide,.vk-played).vk-tonic span { color:inherit; }
+.vk-bed button:focus-visible { outline:3px solid #d58531; outline-offset:-4px; }
+.vk-room .vk-bed { height:clamp(174px,31vh,360px); }
+.vk-room.vk-full { position:fixed; inset:0; z-index:10000; overflow:auto; background:var(--paper); box-sizing:border-box; display:flex; flex-direction:column; justify-content:safe center; gap:12px; padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
+.vk-room.vk-full .vk-bed { height:clamp(175px,46dvh,550px); }
+.vk-room.vk-full .vk-readout { min-height:0; }
+.vk-room.vk-full .vk-shortcuts { display:none; }
+@media (pointer:coarse) { .vk-room .vk-shortcuts { display:none; } }
+@media(max-width:660px) {
+  .vk-room:not(.vk-full) .vk-readout { min-height:76px; padding-block:12px; }
+  .vk-room:not(.vk-full) .vk-bed { height:clamp(158px,22dvh,220px); }
+  .vk-room .vk-tools { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.15fr); gap:10px; }
+  .vk-room .vk-tools select { min-width:0; width:100%; padding-inline:6px; font-size:.86rem; }
+  .vk-room .vk-tools label { min-width:0; }
+  .vk-room [data-expand] { grid-column:2/-1; width:100%; }
+  .vk-room .vk-options { gap:8px; }
+  .vk-room .vk-options .btn { padding-inline:10px; font-size:.82rem; flex:auto; }
+  .vk-room .vk-options label { margin:5px 0; width:100%; }
+  .vk-room .vk-options input { flex:1; }
+}
+@media (max-height:550px) and (orientation:landscape) {
+  .vk-room.vk-full { justify-content:flex-start; }
+  .vk-room.vk-full .vk-tools { display:flex; flex-wrap:nowrap; gap:6px; }
+  .vk-room.vk-full .vk-tools label { font-size:0; gap:0; }
+  .vk-room.vk-full .vk-tools select { font-size:13px; max-width:130px; }
+  .vk-room.vk-full [data-expand] { width:auto; }
+  .vk-room.vk-full .vk-readout { display:none; }
+  .vk-room.vk-full .vk-bed { height:max(144px,calc(100dvh - 190px)); }
+  .vk-room.vk-full .vk-options { margin:0; gap:8px; }
+  .vk-room.vk-full .vk-options label { width:auto; margin:0; flex:1; }
+  .vk-room.vk-full .vk-options input { width:70px; }
+}
+
+.vk-bed.vk-narrow .vk-black :is(span,small) { display:none; }
+.vk-bed.vk-small .vk-key :is(span,small) { display:none; }
+.vk-bed.vk-small .vk-tonic::after { content:''; width:6px; height:6px; border-radius:50%; background:#de713b; }
+.vk-room .vk-options input { accent-color:var(--accent); }

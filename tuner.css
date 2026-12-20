@@ -1,0 +1,50 @@
+.vt-room { max-width:960px; margin:auto; color:var(--ink); padding:6px 0 12px; }
+.vt-room .vt-tools { display:flex; align-items:end; justify-content:center; flex-wrap:wrap; gap:12px; }
+.vt-room .vt-settings { display:contents; }
+.vt-room label { display:grid; gap:6px; color:var(--muted); font-size:.82rem; font-weight:500; }
+.vt-room select,.vt-room input[type=number] { color:var(--ink); font-size:.96rem; min-height:44px; max-width:100%; }
+.vt-room input[type=number] { width:104px; background:var(--surface); border:1px solid var(--line); padding-inline:12px; border-radius:10px; }
+.vt-room .vt-strings { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; margin:20px auto; }
+.vt-room .vt-strings:empty { display:none; }
+.vt-room .vt-strings [aria-pressed=true] { color:var(--paper); background:var(--ink); }
+.vt-room .vt-strings small { font-size:.68rem; opacity:.7; margin-right:2px; }
+.vt-room .vt-strings .vt-matched { outline:2px solid var(--accent); outline-offset:2px; }
+.vt-room .vt-dial { --signal:var(--accent); background:var(--surface); border:1px solid var(--line); border-radius:22px; padding:clamp(16px,3vw,36px); max-width:760px; margin:26px auto 16px; text-align:center; }
+.vt-room .vt-dial.vt-in { --signal:#358358; }
+[data-theme=dark] .vt-room .vt-dial.vt-in { --signal:#7bd4a6; }
+.vt-room .vt-pair { display:flex; justify-content:space-between; gap:12px; font-variant-numeric:tabular-nums; color:var(--muted); font-size:.92rem; }
+.vt-room .vt-note { font:400 clamp(62px,10vw,98px)/1.2 var(--serif); letter-spacing:-.05em; }
+.vt-room .vt-live { color:var(--signal); font-weight:600; font-size:1rem; min-height:1.4em; }
+.vt-room .vt-graph { position:relative; margin:22px 8px 0 40px; height:clamp(124px,21vh,190px); }
+.vt-room .vt-graph span { position:absolute; inset:auto calc(100% + 9px) auto auto; color:var(--muted); font-size:.74rem; font-variant-numeric:tabular-nums; transform:translateY(-50%); }
+.vt-room .vt-graph span:first-child { top:4.7%; }
+.vt-room .vt-graph span:nth-child(2) { top:50%; }
+.vt-room .vt-graph span:nth-child(3) { top:95.3%; }
+.vt-room .vt-graph svg { width:100%; height:100%; overflow:visible; }
+.vt-room .vt-graph path { fill:none; stroke:var(--line); stroke-width:1; vector-effect:non-scaling-stroke; }
+.vt-room .vt-graph .vt-zero { stroke:var(--muted); stroke-dasharray:4 5; }
+.vt-room .vt-graph .vt-trail { stroke:var(--signal); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+.vt-room .vt-point { position:absolute; right:1%; width:12px; height:12px; transform:translate(50%,-50%); border-radius:50%; background:var(--signal); box-shadow:0 0 0 6px color-mix(in srgb,var(--signal) 15%,transparent); }
+.vt-room .vt-cents { color:var(--muted); font-size:.88rem; margin:12px 0 20px; font-variant-numeric:tabular-nums; }
+.vt-room .vt-actions { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+.vt-room .vt-actions .btn { min-height:46px; }
+.vt-room .vt-help { font-size:.93rem; line-height:1.58; color:var(--muted); text-align:center; margin:0 auto; max-width:54ch; }
+@media(max-width:620px) {
+  .vt-room .vt-tools { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .vt-room label,.vt-room select { min-width:0; }
+  .vt-room select { width:100%; padding-inline:9px; }
+  .vt-room .vt-actions .btn { padding-inline:12px; flex:auto; font-size:.86rem; }
+  .vt-room .vt-dial { margin-top:12px; padding:14px; }
+  .vt-room .vt-graph { margin-top:14px; height:clamp(92px,13dvh,132px); }
+  .vt-room .vt-note { font-size:54px; }
+  .vt-room .vt-cents { margin:8px 0 12px; }
+  .vt-room .vt-tools { gap:8px; }
+  .vt-room label { gap:4px; }
+  .vt-room .vt-strings { margin:14px auto; }
+  .vt-room .vt-strings .btn { padding-inline:10px; }
+}
+@media (min-width:354px) and (max-width:620px) {
+  .vt-room .vt-tools:has([name=sa]) { grid-template-columns:1.1fr 1fr 1fr; }
+}
+.vt-room .vt-extra { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; margin-bottom:12px; }
+.vt-room .vt-actions [hidden] { display:none; }

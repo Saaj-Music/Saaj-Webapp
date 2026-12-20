@@ -1,0 +1,112 @@
+Harmonium recordings
+
+Donya Quick recorded “Harmonium Samples - All Keys and Drones” in the Euterpea Studio at Yale University. The original recording is dedicated to the public domain under CC0 1.0.
+https://freesound.org/people/donyaquick/sounds/330410/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+All notes except F♯4 come from the tonejs-instruments sample library prepared by Nicholaus P. Brosowsky. The samples are licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0).
+https://github.com/nbrosowsky/tonejs-instruments/tree/master/samples/harmonium
+https://github.com/nbrosowsky/tonejs-instruments/blob/master/sample-source-info.txt
+https://creativecommons.org/licenses/by/3.0/
+
+F♯4 (vaja_66.wav) uses the public high-quality audio preview of “Harmonium-F#4” by cabled_mess, a CC0 1.0 excerpt from Donya Quick’s original recording.
+https://freesound.org/people/cabled_mess/sounds/523862/
+
+Vismaad adapted these samples for keyboard playback by trimming them, filtering low rumble, adjusting pitch and loudness, and crossfading the sustain loops. The adapted tonejs-instruments samples retain CC BY 3.0. The adapted F♯4 sample is released under CC0 1.0.
+
+Vismaad • Recorded keyboard and string instruments
+
+These 37 samples are adaptations from tonejs-instruments by Nicholaus P. Brosowsky and the original sample contributors. © 2018 Nicholaus P. Brosowsky.
+
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+https://creativecommons.org/licenses/by/3.0/legalcode
+
+Source collection and revision
+https://github.com/nbrosowsky/tonejs-instruments/tree/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/samples
+https://github.com/nbrosowsky/tonejs-instruments/blob/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/LICENSE.md
+https://github.com/nbrosowsky/tonejs-instruments/blob/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/sample-source-info.txt
+
+Original contributors and collection subdirectories
+
+Acoustic guitar (guitar-acoustic) — Lawrence Fritts, University of Iowa Musical Instrument Samples
+https://theremin.music.uiowa.edu/MIS.html
+
+Electric bass (bass-electric) — Karoryfer Samples
+https://www.karoryfer.com/karoryfer-samples
+
+Piano (piano) and violin (violin) — Versilian Studios, VSCO Community Edition, listed as VSO2 in the collection
+https://vis.versilstudios.com/vsco-community.html
+
+Cello (cello) — flcellogrl, Real Cello Notes, Freesound pack 12408
+https://freesound.org/people/flcellogrl/packs/12408/
+Original cello recordings also credited under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Adaptations for Vismaad
+
+These excerpts were decoded from the cited MP3s, trimmed to three seconds from the attack, faded at the tail, pitch-calibrated by adjusting playback rate and peak-normalized to 0.8. A smooth local rate adjustment also reduces pitch drift on the violin, guitar A2 and electric bass C♯1. The files use mono 16-bit PCM WAV at 44,100 Hz.
+
+The table gives the measured pitch before and after editing and the equal-tempered target at A4 = 440 Hz. Estimates use a Hann-windowed spectrum from 0.12 to 0.80 seconds after trimming, with sub-bin interpolation and harmonic support for a weak fundamental. Individual moments can differ through vibrato, resonance and natural decay.
+
+File                 Source note    Before Hz     After Hz    Target Hz
+bass_25.wav          Cs1.mp3           34.432       34.648       34.648
+bass_28.wav          E1.mp3            40.950       41.203       41.203
+bass_34.wav          As1.mp3           58.063       58.270       58.270
+bass_37.wav          Cs2.mp3           68.925       69.296       69.296
+bass_40.wav          E2.mp3            81.969       82.407       82.407
+bass_43.wav          G2.mp3            97.721       97.999       97.999
+cello_36.wav         C2.mp3            65.388       65.406       65.406
+cello_43.wav         G2.mp3            98.013       97.999       97.999
+cello_50.wav         D3.mp3           146.860      146.832      146.832
+cello_57.wav         A3.mp3           220.099      220.000      220.000
+guitar_38.wav        D2.mp3            73.078       73.416       73.416
+guitar_40.wav        E2.mp3            82.186       82.407       82.407
+guitar_45.wav        A2.mp3           110.407      110.000      110.000
+guitar_50.wav        D3.mp3           146.509      146.832      146.832
+guitar_55.wav        G3.mp3           195.125      195.998      195.998
+guitar_59.wav        B3.mp3           246.465      246.942      246.942
+guitar_64.wav        E4.mp3           330.615      329.628      329.628
+guitar_67.wav        G4.mp3           392.121      391.995      391.995
+guitar_72.wav        C5.mp3           522.873      523.251      523.251
+piano_36.wav         C2.mp3            64.983       65.406       65.406
+piano_40.wav         E2.mp3            82.082       82.407       82.407
+piano_44.wav         Gs2.mp3          103.315      103.826      103.826
+piano_48.wav         C3.mp3           130.844      130.813      130.813
+piano_52.wav         E3.mp3           164.333      164.814      164.814
+piano_56.wav         Gs3.mp3          207.374      207.652      207.652
+piano_60.wav         C4.mp3           261.745      261.626      261.626
+piano_64.wav         E4.mp3           329.224      329.628      329.628
+piano_68.wav         Gs4.mp3          415.399      415.305      415.305
+piano_72.wav         C5.mp3           523.322      523.251      523.251
+piano_76.wav         E5.mp3           658.055      659.255      659.255
+piano_80.wav         Gs5.mp3          833.172      830.609      830.609
+piano_84.wav         C6.mp3          1049.133     1046.502     1046.502
+violin_55.wav        G3.mp3           195.887      195.998      195.998
+violin_60.wav        C4.mp3           260.101      261.626      261.626
+violin_64.wav        E4.mp3           330.335      329.628      329.628
+violin_69.wav        A4.mp3           443.308      440.000      440.000
+violin_76.wav        E5.mp3           657.714      659.255      659.255
+
+FreePats Ukulele, 2026-08-11
+Recorded by Mateusz Dąbrowski on a Flight Fireball tenor ukulele.
+https://github.com/freepats/ukulele1
+https://freepats.zenvoid.org/GuitarFamily/ukulele.html
+CC0 1.0 public domain dedication https://creativecommons.org/publicdomain/zero/1.0/
+Vismaad uses C4, E4, G4 and A4, converted to 44.1 kHz mono WAV, levelled, trimmed, faded and pitch calibrated.
+
+Tabla recordings
+
+Subodh Deolekar, “Tabla strokes dataset” (2020), Zenodo.
+https://doi.org/10.5281/zenodo.4327350
+
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+Vismaad adapted the recordings by mixing them to mono, filtering low-frequency
+noise, trimming and aligning the attacks, fading the ends and adjusting levels.
+The adapted recordings are also available under CC BY 4.0.
+
+App file  —  original recording
+tabla_na.wav  —  Na_Test04.wav
+tabla_ge.wav  —  Ge_Test24.wav
