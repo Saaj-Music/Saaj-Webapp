@@ -6,7 +6,7 @@ export const STEP = HOP / RATE
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
 export const midiHz = n => 440 * 2 ** ((n - 69) / 12)
 const hzMidi = hz => 69 + 12 * Math.log2(hz / 440)
-const SWAR = ['Sa','re','Re','ga','Ga','Ma','Mā','Pa','dha','Dha','ni','Ni']
+export const SWAR = ['Sa','re','Re','ga','Ga','Ma','Mā','Pa','dha','Dha','ni','Ni']
 
 // Iterative radix-2 FFT. Precompute all roots and the shuffle once per job.
 export class FFT {

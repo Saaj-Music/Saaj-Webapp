@@ -17,6 +17,52 @@ export class Player{
   time=0; playing=false; nodes=[]; voices=[]; rate=1; shift=0; volume=.86
   guideVolume=.7; drumVolume=.66; mode='Audio'; drums=false; instrument='Harmonium'
   loop=null; stems=[]; gains=[]; solo=-1; notes=[]; hits=[]; serial=0
+  sectionsSa=[{start:0,tonic:60}]; fixedSa=null
+  saIndex(t){return Math.max(0,upper(this.sectionsSa,t,x=>x.start)-1)}
+  saAt(t){return this.sectionsSa[this.saIndex(t)].tonic}
+  offsetAt(t){
+    // Unwrap adjacent tonics before transposing. C → F → F♯ travels
+    // +5 then +1, even though F♯ is a tritone away from the initial Sa.
+    const last=this.saIndex(t)
+    let offset=0
+    for(let i=1;i<=last;i++){
+      let d=this.sectionsSa[i].tonic-this.sectionsSa[i-1].tonic
+      if(d>6)d-=12
+      if(d< -6)d+=12
+      offset+=d
+    }
+    return offset
+  }
+  shiftAt(t){
+    if(this.fixedSa==null)return this.shift
+    let d=this.fixedSa-this.sectionsSa[0].tonic-this.offsetAt(t)
+    // Stay within the worklet’s two-octave range on very long key walks.
+    while(d>24)d-=12
+    while(d< -24)d+=12
+    return d
+  }
+  playingSa(t=this.position){return this.fixedSa??(this.saAt(t)+this.shift)}
+  schedulePitch(param,end){
+    param.setValueAtTime(this.shiftAt(this.time),this.anchor)
+    for(const {start} of this.sectionsSa){
+      if(start>this.time&&start<end)
+        param.setValueAtTime(this.shiftAt(start),this.anchor+(start-this.time)/this.rate)
+    }
+  }
+  // Split a held guide note only at a change in the applied shift.
+  spans(from,to){
+    const out=[]
+    let a=from,shift=this.shiftAt(from)
+    if(this.fixedSa!=null)for(let i=this.saIndex(from)+1;i<this.sectionsSa.length;i++){
+      const t=this.sectionsSa[i].start
+      if(t>=to)break
+      const next=this.shiftAt(t)
+      if(next===shift)continue
+      out.push({a,b:t,shift});a=t;shift=next
+    }
+    out.push({a,b:to,shift})
+    return out
+  }
   get duration(){return this.buffer?.duration||0}
   get position(){
     if(!this.playing)return this.time
@@ -55,7 +101,7 @@ export class Player{
     try{
       await c.resume()
       if(token!==this.serial)return
-      if(this.rate!==1||this.shift!==0){
+      if(this.rate!==1||this.sectionsSa.some(s=>this.shiftAt(s.start)!==0)){
         worklet??=import('./vendor/SoundTouchNode.js').then(async ({SoundTouchNode})=>{
           await SoundTouchNode.register(c,new URL('./vendor/soundtouch-processor.js',import.meta.url))
           return SoundTouchNode
@@ -64,7 +110,6 @@ export class Player{
         if(token!==this.serial)return
         this.fx=new Effect({context:c})
         this.fx.playbackRate.value=this.rate
-        this.fx.pitchSemitones.value=this.shift
         this.fx.connect(c.destination)
       }
       if(this.mode!=='Audio')await prewarm(c,this.instrument,this.notes[0]?.midi||60)
@@ -75,6 +120,7 @@ export class Player{
       const end=this.loop?.[1]??this.duration
       if(this.time>=end-.005||this.time<(this.loop?.[0]??0))this.time=this.loop?.[0]??0
       this.anchor=c.currentTime+.035
+      if(this.fx)this.schedulePitch(this.fx.pitchSemitones,end)
       this.bus.gain.value=this.mode==='Guide keys'?0:this.volume
       this.nodes=(this.useParts?this.stems:[this]).map(({buffer})=>{
         let source=c.createBufferSource(),gain=c.createGain()
@@ -93,7 +139,7 @@ export class Player{
     }catch(error){
       if(token!==this.serial)return
       this.pause()
-      this.onError?.(this.shift||this.rate!==1?'This browser could not change pitch or speed. Try HTTPS or reset both controls.':error.message)
+      this.onError?.(this.shift||this.fixedSa!=null||this.rate!==1?'This browser could not change pitch or speed. Try HTTPS or reset both controls.':error.message)
     }
   }
   scheduleFrom(t){
@@ -118,17 +164,18 @@ export class Player{
       const n=this.notes[this.noteIndex++]
       if(this.mode==='Audio'||n.end<=now)continue
       const start=Math.max(now,n.start)
-      const when=this.anchor+(start-this.time)/this.rate
-      const length=(Math.min(limit,n.end)-start)/this.rate
       const keys=[n.midi,...(this.chords?n.supporting||[]:[])]
-      keys.forEach((key,i)=>{
-        const stop=sound(ctx,key+this.shift,length,(i?.36:.85)*this.guideVolume,when,this.instrument)
-        this.voices.push({stop,end:when+length+.2})
-      })
+      for(const {a,b,shift} of this.spans(start,Math.min(limit,n.end))){
+        const when=this.anchor+(a-this.time)/this.rate,length=(b-a)/this.rate
+        keys.forEach((key,i)=>{
+          const stop=sound(ctx,key+shift,length,(i?.36:.85)*this.guideVolume,when,this.instrument)
+          this.voices.push({stop,end:when+length+.2})
+        })
+      }
     }
     while(this.beatIndex<this.hits.length&&this.hits[this.beatIndex].time<until){
       const h=this.hits[this.beatIndex++]
-      if(this.drums&&h.time>=now-.045)bol(ctx,h.bol,this.anchor+(h.time-this.time)/this.rate,this.drumVolume,this.tonic+this.shift,h.duration/this.rate)
+      if(this.drums&&h.time>=now-.045)bol(ctx,h.bol,this.anchor+(h.time-this.time)/this.rate,this.drumVolume,this.playingSa(h.time),h.duration/this.rate)
     }
   }
 }
