@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f8f6f1">
+<title>Vismaad — Music practice</title>
+<meta name="description" content="Bring a recording, follow the swars on a harmonium, and practise with tabla and lehra. A music practice room in your browser.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="keys.css">
+<link rel="stylesheet" href="tuner.css">
+<link rel="stylesheet" href="tabla.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap top-inner">
+<a href="#player" class="brand" aria-label="Vismaad player"><img src="assets/Vismaad.svg" alt="Vismaad"></a>
+<nav id="nav" aria-label="Practice rooms"></nav>
+<div class="actions"><button class="icon-btn" id="appearance" aria-label="Toggle dark mode"></button><button class="btn primary" id="add"></button></div>
+</div></header>
+<main id="main" class="wrap"></main>
+<footer class="wrap"><span>Vismaad</span><a href="privacy.html">Privacy</a><a href="terms.html">Terms &amp; agreements</a><a href="credits.html">Credits</a></footer>
+<div id="dock"></div>
+<dialog id="modal"></dialog>
+<div role="status" id="toast" aria-live="polite"></div>
+<noscript>Enable JavaScript to use Vismaad’s local audio tools.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

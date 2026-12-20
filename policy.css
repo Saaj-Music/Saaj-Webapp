@@ -1,0 +1,66 @@
+/* Readable when scripting is off and when saved or printed. */
+.vm-doc {
+  --document-width: 1040px;
+  background:var(--paper);
+  color:var(--ink);
+  padding:0;
+  margin:0;
+  font:400 16px/1.65 DM,system-ui,sans-serif;
+}
+.vm-doc :where(header,main,footer) {
+  width:min(var(--document-width), calc(100% - 56px)); margin-inline:auto;
+}
+.vm-doc header,.vm-doc footer {
+  display:flex;align-items:center;justify-content:space-between;gap:18px;
+  flex-wrap:wrap;padding-block:24px;font-size:.95rem
+}
+.vm-doc header {border-bottom:1px solid var(--line)}
+.vm-doc footer {border-top:1px solid var(--line);padding-bottom:max(42px,env(safe-area-inset-bottom))}
+.vm-doc a {color:var(--accent);text-decoration:underline;text-underline-offset:.2em;overflow-wrap:anywhere}
+.vm-doc :is(header,footer,aside) a {color:var(--muted);text-decoration:none;transition:color .16s}
+.vm-doc a:is(:hover,:focus-visible),.vm-doc a[aria-current] {color:var(--ink);text-decoration:underline}
+.vm-doc .doc-home {display:flex;align-items:center;min-height:44px}
+.vm-doc .doc-home img {display:block;width:clamp(108px,13vw,150px);height:auto}
+[data-theme=dark] .vm-doc .doc-home img {filter:brightness(0) invert(1)}
+.vm-doc header .doc-back {display:inline-flex;align-items:center;gap:.6em;color:var(--ink);font-weight:550;min-height:44px}
+.vm-doc .doc-back svg {width:20px;height:20px;transition:transform .2s}
+.vm-doc .doc-back:hover svg {transform:translateX(-3px)}
+.vm-doc main {display:block;padding:0}
+.vm-doc .doc-heading {padding:clamp(34px,6vw,74px) 0 clamp(28px,5vw,52px)}
+.vm-doc .doc-heading small {font-size:.84rem;color:var(--accent);font-weight:600}
+.vm-doc h1,.vm-doc h2 {font-family:var(--serif, Fraunces,Georgia,serif);font-weight:450;letter-spacing:-.035em}
+.vm-doc h1 {line-height:1.02;font-size:clamp(2.55rem,6vw,4.7rem);margin:12px 0 20px;text-wrap:balance}
+.vm-doc .doc-heading p {margin:0;max-width:43rem;font-size:clamp(1.05rem,1.7vw,1.26rem);line-height:1.55;color:var(--muted);text-wrap:pretty}
+.vm-doc .doc-columns {display:grid;grid-template-columns: minmax(180px,1fr) minmax(0,720px);gap:clamp(30px,7vw,96px);align-items:start;margin-bottom:64px}
+.vm-doc aside {display:grid;align-content:start;position:sticky;top:28px;padding-top:24px;border-top:1px solid var(--line)}
+.vm-doc aside a {display:block;font-size:.93rem;padding:7px 0}
+.vm-doc article {padding:0}
+.vm-doc section {padding:30px 0 32px;scroll-margin-top:1rem;border-top:1px solid var(--line)}
+.vm-doc h2 {line-height:1.22;font-size:clamp(1.53rem,3vw,2rem);margin:0 0 .6em}
+.vm-doc p {margin:.85em 0 0;max-width:68ch;text-wrap:pretty}
+.vm-doc section :is(p,li) {font-size:1.04rem;line-height:1.7}
+.vm-doc li + li {margin-top:.6em}
+.vm-doc :is(strong,b) {font-weight:650}
+.vm-doc ol {padding-left:1.3em;margin:0}
+.vm-doc li::marker {color:var(--accent)}
+.vm-doc footer div {display:flex;flex-wrap:wrap;gap:8px 24px}
+.vm-doc footer a {display:inline-block;padding-block:6px}
+@media(max-width:740px) {
+  .vm-doc :where(header,main,footer) {width:calc(100% - 36px)}
+  .vm-doc header {padding-block:14px}
+  .vm-doc .doc-columns {display:block;margin-bottom:20px}
+  .vm-doc aside {position:static;display:flex;flex-wrap:wrap;gap:0 18px;padding-block:10px}
+  .vm-doc aside a {padding-block:10px;font-size:.88rem;text-decoration:underline;text-decoration-color:var(--line)}
+  .vm-doc section {padding-block:24px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .vm-doc .doc-heading {animation:doc-enter .4s cubic-bezier(.2,.8,.4,1)}
+  @keyframes doc-enter {from {opacity:0;transform:translateY(8px)} to {opacity:1;transform:none}}
+}
+@media print {
+  .vm-doc {color:#000;background:white}
+  .vm-doc a {color:inherit}
+  .vm-doc aside,.vm-doc header,.vm-doc footer {display:none}
+  .vm-doc .doc-columns {display:block}
+  .vm-doc section {break-inside:avoid}
+}
