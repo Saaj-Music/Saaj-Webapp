@@ -60,7 +60,54 @@ export class FFT {
 // Spectral peaks below the noise floor cannot vote for subharmonics. Each
 // surviving peak supports several alternatives until the full phrase is seen.
 const LO = 36, HI = 92, N = HI - LO + 1, STATES = 6, TICK = 2 * STEP
-function candidates(m, fftSize, scores, fundamental, harmonics, partial, tuning) {
+// Independent register evidence for sounds dominated by one harmonic series.
+// The loudest peak may be a high reed or string partial. A candidate must
+// explain nearly all peak energy, including both even and odd orders. If the
+// root is absent, require strong low-order partials with no common divisor.
+// An all-even series alone would otherwise justify a false lower octave.
+function coherentPitch({freq, amps}, count, shift) {
+  if (count < 2) return 0
+  let total = 0, top = 0
+  for (let j = 0; j < count; j++) {
+    total += amps[j]**2
+    if (amps[j] > amps[top]) top = j
+  }
+  let best = 0, result = 0
+  for (let h = 1; h <= 12; h++) {
+    const root = freq[top] / h
+    const key = Math.round(hzMidi(root) - shift)
+    if (key > HI) continue
+    if (key < LO) break
+    let sum = 0, fit = 0, first = 0, odd = 0, even = 0, gcd = 0, last = 0
+    for (let j = 0; j < count; j++) {
+      const order = Math.round(freq[j] / root)
+      if (order < 1 || order > 56) continue
+      // Coupled reeds can be slightly detuned. Never accept peaks near
+      // a midpoint between adjacent partials, even high in the series.
+      const tolerance = Math.max(3, (order <= 5 ? .029 : .014) * freq[j])
+      if (Math.abs(freq[j] - root*order) > Math.min(.24*root, tolerance)) continue
+      fit += amps[j]**2
+      if (last === order) continue
+      last = order
+      if (order === 1) first = amps[j]
+      if (amps[j] > .09 && order <= 8) {
+        let k = order
+        while (k) { const r = gcd % k; gcd = k; k = r }
+      }
+      if (order % 2) odd += amps[j]
+      else even += amps[j]
+      sum += Math.sqrt(amps[j]) / (1 + .012*(order-1))
+    }
+    const rooted = first > .12 || (gcd === 1 && odd > .40 && even > .30)
+    if (fit > .91*total && rooted && odd > .15 && even > .16 && sum > best) {
+      best = sum
+      result = key
+    }
+  }
+  return result
+}
+
+function candidates(m, fftSize, scores, fundamental, harmonics, partial, tuning, peaks) {
   let peak = 0, power = 0
   const bin = RATE / fftSize
   const last = Math.floor(4200 / bin)
@@ -71,10 +118,13 @@ function candidates(m, fftSize, scores, fundamental, harmonics, partial, tuning)
   partial.fill(0); scores.fill(0); fundamental.fill(0); harmonics.fill(0)
   if (peak < 0.001) return 0
   const floor = Math.max(peak * 0.044, 0.65 * Math.sqrt(power / last))
+  let count = 0
   for (let i = 7; i < last; i++) {
     if (m[i] < floor || m[i] < m[i-1] || m[i] <= m[i+1]) continue
     const a = Math.log(m[i-1] + 1e-9), b = Math.log(m[i]), c = Math.log(m[i+1] + 1e-9)
     const offset = clamp(0.5 * (a - c) / (a - 2*b + c), -0.5, 0.5)
+    peaks.freq[count] = (i+offset)*bin
+    peaks.amps[count++] = m[i]/peak
     const pitch = hzMidi((i + offset) * bin)
     const value = Math.pow(m[i] / peak, 0.72)
     if (pitch >= 44 && pitch <= 85 && value >= 0.35) {
@@ -113,6 +163,7 @@ function candidates(m, fftSize, scores, fundamental, harmonics, partial, tuning)
     if (key > 78) scores[k] *= 0.85
     strongest = Math.max(strongest, scores[k])
   }
+  peaks.key = coherentPitch(peaks, count, tuning.shift)
   return peak / fftSize * Math.min(1, strongest)
 }
 
@@ -220,6 +271,16 @@ function reviewPartials(keys,candidatesAt,lower){
     }
     i=end
   }
+  // Keep a brief turn in the disputed contour when both neighbours
+  // strongly agree and the turn has lower-period evidence of its own.
+  for (let j = 1; j < runs.length-1; j++) {
+    const a = runs[j-1], b = runs[j], c = runs[j+1]
+    if (b.end-b.i > 3 || a.end !== b.i || b.end !== c.i) continue
+    if (Math.abs(a.m-b.m) > 2 || Math.abs(c.m-b.m) > 2) continue
+    if (b.support > .08 && a.support > .45 && c.support > .45) {
+      b.support = Math.max(.22, b.support)
+    }
+  }
   // A whole phrase can flip onto the second harmonic. Look for runs
   // of disputed notes attached to a clear, nearby register. A true leap
   // with only upper harmonics has no lower-period votes, however abrupt.
@@ -263,6 +324,37 @@ function reviewPartials(keys,candidatesAt,lower){
   }
 }
 
+// Only use a stable harmonic series in a predominantly single-voice
+// neighbourhood. Review second- and third-partial errors, in either
+// direction. Genuine leaps survive when the measured series moves too.
+function reviewSeries(keys, registers) {
+  for (let i = 0; i < keys.length;) {
+    const m = registers[i]
+    let end = i+1
+    while (end < keys.length && registers[end] === m) end++
+    if (m && end-i >= 6) {
+      const center = (i+end) >> 1
+      const lo = Math.max(0,center-20), hi = Math.min(keys.length,center+21)
+      let active = 0
+      for (let j = lo; j < hi; j++) if (registers[j]) active++
+      // Fast alternation leaves gaps at each attack. A quarter second
+      // of uninterrupted support also stands on its own at a phrase edge.
+      if (active >= .70*(hi-lo) || (end-i)*TICK >= .25) {
+        // Cover at most one analysis window of attack or decay, without
+        // crossing any detected note boundary.
+        let start = i, last = end
+        while (start > 0 && start > i-4 && !registers[start-1] && keys[start-1] === keys[i]) start--
+        while (last < keys.length && last < end+4 && !registers[last] && keys[last] === keys[end-1]) last++
+        for (let j = start; j < last; j++) {
+          const d = Math.abs(keys[j]-m)
+          if (d === 12 || d === 19) keys[j] = m
+        }
+      }
+    }
+    i = end
+  }
+}
+
 export function melody(samples, report = () => {}) {
   const fft = new FFT(2048), hop = HOP*2, n = Math.ceil(samples.length/hop)
   // A 102 ms Hann window captures turns with less smearing. Zero padding
@@ -278,10 +370,14 @@ export function melody(samples, report = () => {}) {
   const vote = new Float64Array(N), f = new Float64Array(N), h = new Int32Array(N)
   const persistent = new Float64Array(N), bass = new Float64Array(12)
   const tuning = {x:0,y:0,shift:0}
+  const registers = new Uint8Array(n)
+  const peaks = {key:0, freq:new Float64Array(fft.n/4), amps:new Float64Array(fft.n/4)}
   let peak = 0, activity = 0
   for (let frame = 0; frame < n; frame++) {
     const spec = fft.frame(samples, frame*hop - fft.n/2)
-    const amp = candidates(spec, fft.n, vote, f, h, partial, tuning)
+    peaks.key = 0
+    const amp = candidates(spec, fft.n, vote, f, h, partial, tuning, peaks)
+    registers[frame] = peaks.key
     lowerVote.fill(0)
     for(let k=12;k<N;k++){
       const root=k-12, h=root*9
@@ -369,6 +465,7 @@ export function melody(samples, report = () => {}) {
   }
   reviewRegister(keys,candidatesAt,first,values,levels,strength)
   reviewPartials(keys,candidatesAt,lower)
+  reviewSeries(keys, registers)
   const notes = [], chroma = new Float64Array(12)
   for (let i = 0; i < n;) {
     const key = keys[i]
