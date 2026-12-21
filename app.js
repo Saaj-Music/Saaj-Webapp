@@ -125,14 +125,14 @@ async function openTrack(track,file,autoplay=false){
     else route()
     const stored=track.id==='demo'?await fetch('assets/yaman.json').then(r=>r.json()):await db.read('scores',track.id).catch(()=>null)
     if(token!==generation)return
-    const cached=track.id==='demo'||stored?.version===7?stored:null
+    const cached=track.id==='demo'||stored?.version===8?stored:null
     const result=cached?.notes?cached:await analyze(buffer,f=>{if(token===generation){progress='Analysing · '+Math.round(f*100)+'%';updateStatus()}},controller.signal)
     if(token!==generation)return
     // Earlier corrections refer to note indices. Preserve the corrected
     // line and refresh timing separately so indices cannot move under edits.
     const edited=stored?.notes&&!cached&&Object.keys(edits).some(k=>k.startsWith('-1:'))
     original=edited?{...result,notes:stored.notes}:result
-    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:7}).catch(()=>{})
+    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:8}).catch(()=>{})
     // In old libraries the estimate and an override shared one field.
     // Keep the user's explicit correction if it differed from that estimate.
     if(!track.manualSa&&!track.sectionsSa&&track.tonic!=null&&stored?.tonic!==track.tonic)
@@ -806,7 +806,7 @@ function correct(){
 function guide(){
   dialog('Guide keys',`<label>Instrument<select id="guide">${options(instruments,instruments.indexOf(p.instrument))}</select></label>
     <label class="row check"><input type="checkbox" id="chords" ${p.chords?'checked':''}> Include detected supporting notes</label>
-    <p class="hint">Essential keeps longer notes. Playable keeps clear turns and brings wide leaps closer together. Full range keeps the detected octaves. Both leave the recording untouched. Expressive includes short passing notes.</p>
+    <p class="hint">Essential keeps longer notes. Playable keeps clear turns and brings uncertain octave jumps closer. Full range keeps the detected octaves. Both leave the recording untouched. Expressive includes short passing notes.</p>
     <button class="btn primary" data-act="close">Done</button>`)
   $('#guide').onchange=e=>{p.instrument=instruments[+e.target.value];keyboard?.set({instrument:p.instrument});p.refreshGuide()}
   $('#chords').onchange=e=>{p.chords=e.target.checked;p.refreshGuide();resetView()}

@@ -2,8 +2,9 @@
 // analysis-voice-test.mjs. No input recordings or mixes are written.
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {interpret} from './interpretation.js'
 import {convert} from './analysis.js'
-const {melody,midiHz,RATE} = await import(process.env.REGISTER_BASELINE || './analysis-dsp.js')
+const {melody,midiHz,RATE,compactRegister} = await import(process.env.REGISTER_BASELINE || './analysis-dsp.js')
 
 function reed(midi) {
   const data = readFileSync(new URL('./assets/keys/vaja_'+midi+'.wav',import.meta.url))
@@ -64,7 +65,7 @@ for (const ratio of [0,.4,.8,1.2]) {
 
 const dir = process.argv[2]
 if (dir) for (const ratio of [.5,1]) {
-  const sets = [tally(),tally()]
+  const sets = [tally(),tally()], practice = [tally(),tally()]
   for (let i = 1; i <= 40; i++) {
     const name = '/vocadito_'+i
     const data = readFileSync(dir+'/Audio'+name+'.wav.pcm')
@@ -72,6 +73,7 @@ if (dir) for (const ratio of [.5,1]) {
     // Choose a note by file number, independent of pitch and annotation.
     const backing = reed([48,53,59,64][(i-1)%4])
     const {notes} = melody(overlay(clean,backing,ratio))
+    const line = compactRegister(interpret(notes,'Playable'))
     for (const a of [1,2]) {
       const csv = readFileSync(dir+'/Annotations/Notes'+name+'_notesA'+a+'.csv','utf8')
       for (const row of csv.trim().split(/\r?\n/)) {
@@ -79,8 +81,10 @@ if (dir) for (const ratio of [.5,1]) {
         if (hz <= 0) continue
         const key = Math.round(69+12*Math.log2(hz/440))
         score(sets[a-1],notes,key,start+duration/2)
+        score(practice[a-1],line,key,start+duration/2)
       }
     }
   }
   console.log('Vocal annotations + looped vaja',ratio,sets)
+  console.log('Playable + looped vaja',ratio,practice)
 }

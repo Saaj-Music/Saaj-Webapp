@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {compactRegister} from './analysis-dsp.js'
 import {interpret} from './interpretation.js'
-const {RATE, midiHz, melody} = await import(process.env.REGISTER_BASELINE || './analysis-dsp.js')
+const {RATE, midiHz, melody, compactRegister:arrange = compactRegister} = await import(process.env.REGISTER_BASELINE || './analysis-dsp.js')
 
 const fixture = line => line.map((midi, i) => ({
   midi, index:i, start:i*.25, end:(i+1)*.25, confidence:.88, supporting:[36,40]
@@ -26,6 +26,12 @@ assert.deepEqual(compactRegister(switcher),switcher)
 turns[1].edited=true
 assert.equal(compactRegister(turns)[1].midi,41)
 assert.deepEqual(compactRegister([]),[])
+
+// Preserve both ends of a measured leap. A single unsupported
+// octave in the middle of an anchored phrase can still be folded.
+const anchors = fixture([52,64,66,54,66])
+for (const i of [0,1,2,4]) anchors[i].registerAnchor = true
+assert.deepEqual(keys(compactRegister(anchors)),[52,64,66,66,66])
 
 // An uninterrupted harmonic series moves between short syllables. The
 // second and fourth partials stay louder than the fundamental and third.
@@ -66,10 +72,14 @@ function pcm(file) {
 const [vocals,...files]=process.argv.slice(2)
 if(vocals && vocals!=='-') {
   const sets=[1,2].map(()=>({count:0,exact:0,octave:0,missing:0}))
-  let large=0
+  const practice=structuredClone(sets)
+  let large=0, shifted=0
   for(let i=1;i<=40;i++) {
     const {notes}=melody(pcm(vocals+'/Audio/vocadito_'+i+'.wav.pcm'))
-    large+=jumps(interpret(notes,'Playable'))
+    const line=interpret(notes,'Playable')
+    const played=arrange(line)
+    large+=jumps(line)
+    shifted+=played.filter((n,i)=>n.midi!==line[i].midi).length
     sets.forEach((s,j)=>{
       const csv=readFileSync(vocals+'/Annotations/Notes/vocadito_'+i+'_notesA'+(j+1)+'.csv','utf8')
       for(const row of csv.trim().split(/\r?\n/)) {
@@ -77,17 +87,20 @@ if(vocals && vocals!=='-') {
         if(hz<=0)continue
         const time=start+duration/2
         const key=Math.round(69+12*Math.log2(hz/440))
-        const got=notes.find(n=>n.start<=time&&time<n.end)?.midi
-        s.count++
-        if(got===undefined)s.missing++
-        if(got===key)s.exact++
-        if(Math.abs(got-key)===12)s.octave++
+        for(const [score,source] of [[s,notes],[practice[j],played]]){
+          const got=source.find(n=>n.start<=time&&time<n.end)?.midi
+          score.count++
+          if(got===undefined)score.missing++
+          if(got===key)score.exact++
+          if(Math.abs(got-key)===12)score.octave++
+        }
       }
     })
   }
   console.log('Voice annotations',sets,'Playable leaps',large)
+  console.log('Playable annotations',practice,'Notes shifted',shifted)
 }
 for(const file of files) {
   const line=interpret(melody(pcm(file)).notes,'Playable')
-  console.log(file, line.length, jumps(line), jumps(compactRegister(line)))
+  console.log(file, line.length, jumps(line), jumps(arrange(line)))
 }

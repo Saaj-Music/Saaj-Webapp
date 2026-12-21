@@ -108,7 +108,7 @@ function coherentPitch({freq, amps}, count, shift) {
   return result
 }
 
-function candidates(m, fftSize, scores, fundamental, harmonics, partial, tuning, peaks) {
+function candidates(m, fftSize, scores, fundamental, harmonics, partial, tuning, peaks, residual) {
   let peak = 0, power = 0
   const bin = RATE / fftSize
   const last = Math.floor(4200 / bin)
@@ -129,8 +129,14 @@ function candidates(m, fftSize, scores, fundamental, harmonics, partial, tuning,
     const pitch = hzMidi((i + offset) * bin)
     const value = Math.pow(m[i] / peak, 0.72)
     if (pitch >= 44 && pitch <= 85 && value >= 0.35) {
-      tuning.x += value * Math.cos(2 * Math.PI * pitch)
-      tuning.y += value * Math.sin(2 * Math.PI * pitch)
+      const x = value * Math.cos(2 * Math.PI * pitch)
+      const y = value * Math.sin(2 * Math.PI * pitch)
+      tuning.x += x
+      tuning.y += y
+      tuning.weight += value
+      tuning.localX += x
+      tuning.localY += y
+      tuning.localWeight += value
     }
     const adjusted = pitch - tuning.shift
     for (let h = 1; h <= 8; h++) {
@@ -141,7 +147,10 @@ function candidates(m, fftSize, scores, fundamental, harmonics, partial, tuning,
       const k = key - LO, v = value * (1 - 0.74 * (key-f)**2)
       // A single overtone can form several nearby peaks due to
       // modulation, room echoes or unison singers. Give it one vote.
-      partial[k*9+h] = Math.max(partial[k*9+h],v)
+      if (v > partial[k*9+h]) {
+        partial[k*9+h] = v
+        residual[k*9+h] = f-key
+      }
       if (h === 1) fundamental[k] = Math.max(fundamental[k], v)
       else if (v > 0.15) harmonics[k] |= 1 << h
     }
@@ -465,6 +474,95 @@ function discountBacking(n, candidatesAt, values, first, evidence, lower) {
   return stationary
 }
 
+// Measure tuning modulo a semitone. The angle of a nearly cancelled
+// vector is unstable, so use its normalised length to limit its influence.
+// A concentrated local reference can take over when the tuning changes.
+function updateTuning(tuning, frame) {
+  if (frame % 10 !== 9) return
+  if (frame % 40 === 39 && tuning.weight) {
+    const coherence = Math.hypot(tuning.x,tuning.y)/tuning.weight
+    const trust = clamp((coherence-.08)/.16)
+    tuning.global = trust*clamp(Math.atan2(tuning.y,tuning.x)/(2*Math.PI), -.32,.32)
+  }
+  const near = tuning.localWeight > 5 ? Math.hypot(tuning.localX,tuning.localY)/tuning.localWeight : 0
+  const offset = clamp(Math.atan2(tuning.localY,tuning.localX)/(2*Math.PI), -.32,.32)
+  const change = offset-tuning.global
+  const trust = clamp((near-.5)/.2)*clamp((Math.abs(change)-.11)/.12)
+  tuning.shift = tuning.global + trust*change
+  tuning.localX *= .4
+  tuning.localY *= .4
+  tuning.localWeight *= .4
+}
+
+// Distinguish a landing from a brief visit to the other side of the
+// rounding boundary. Require a measured fundamental. Keep silence, attacks
+// and unsupported pitches out of both decisions.
+function reviewLandings(keys, candidatesAt, detune, first, values, levels, stationary, evidence) {
+  const pitch = new Float32Array(keys.length)
+  for (let i = 0; i < keys.length; i++) {
+    if (!keys[i]) continue
+    const row = i*STATES
+    for (let r = row; r < row+STATES; r++) {
+      if (candidatesAt[r] === keys[i] && first[r] > .1 && values[r] >= values[row]*.4) {
+        pitch[i] = keys[i]+detune[r]
+      }
+    }
+  }
+  // An approach already within 15 cents of the midpoint can belong to
+  // the next key when it settles there. Move at most three hops and leave
+  // at least two hops of the departure note.
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i-1], b = keys[i]
+    if (Math.abs(a-b) !== 1 || !pitch[i-1] || !pitch[i]) continue
+    let settled = 0
+    for (let j = i; j < i+3 && keys[j] === b; j++) {
+      if (Math.abs(pitch[j]-b) < .26) settled++
+    }
+    if (settled < 2 || levels[i] >= 1.7*levels[i-1]) continue
+    let start = i
+    while (start >= 2 && i-start < 3 && keys[start-1] === a && pitch[start-1] &&
+           levels[start-1] < 1.7*levels[start-2] && (b-a)*(pitch[start-1]-a) > .35) start--
+    if (start === i || keys[start-2] !== a || keys[start-1] !== a) continue
+    // In a mix, a passing partial from the backing can look like the
+    // first hint of the next note. Require two or more strong frames of
+    // the same voice with both odd and even harmonic support.
+    if (stationary[i]) {
+      if (i-start < 2) continue
+      let secure = true
+      for (let j = start; j < i; j++) {
+        if (candidatesAt[j*STATES] !== a || evidence[j*STATES] < .35) secure = false
+      }
+      if (!secure) continue
+    }
+    keys.fill(b,start,i)
+  }
+  // A held swar can repeatedly cross the midpoint. Require a narrow
+  // contour with multiple crossings and a clear majority on one side.
+  // A one-way glide or a turn reaching the next centre stays intact.
+  for (let i = 1; i < keys.length;) {
+    const a = keys[i-1], b = keys[i]
+    if (Math.abs(a-b) !== 1 || !pitch[i-1] || !pitch[i]) { i++; continue }
+    const low = Math.min(a,b)
+    const inside = j => pitch[j] > low+.13 && pitch[j] < low+.87
+    if (!inside(i-1) || !inside(i) || levels[i] >= 1.7*levels[i-1]) { i++; continue }
+    let left = i-1, last = i
+    while (left > 0 && inside(left-1) && levels[left] < 1.7*levels[left-1]) left--
+    while (last+1 < keys.length && inside(last+1) && levels[last+1] < 1.7*levels[last]) last++
+    let count = 0, crossings = 0, min = Infinity, max = -Infinity
+    for (let j = left; j <= last; j++) {
+      if (j > left && keys[j] !== keys[j-1]) crossings++
+      if (keys[j] === a) count++
+      min = Math.min(min,pitch[j])
+      max = Math.max(max,pitch[j])
+    }
+    const span = last-left+1
+    if (crossings >= 2 && span >= 8 && max-min < .5 && Math.max(count,span-count) >= span*.55) {
+      keys.fill(count*2 >= span ? a : b,left,last+1)
+    }
+    i = last+1
+  }
+}
+
 export function melody(samples, report = () => {}) {
   const fft = new FFT(2048), hop = HOP*2, n = Math.ceil(samples.length/hop)
   // A 102 ms Hann window captures turns with less smearing. Zero padding
@@ -479,14 +577,15 @@ export function melody(samples, report = () => {}) {
   const evidence = new Float32Array(n*STATES), first = new Float32Array(n*STATES), levels = new Float32Array(n)
   const vote = new Float64Array(N), f = new Float64Array(N), h = new Int32Array(N)
   const persistent = new Float64Array(N), bass = new Float64Array(12)
-  const tuning = {x:0,y:0,shift:0}
+  const tuning = {x:0,y:0,weight:0,localX:0,localY:0,localWeight:0,global:0,shift:0}
+  const residual = new Float64Array(N*9), detune = new Float32Array(n*STATES)
   const registers = new Uint8Array(n)
   const peaks = {key:0, freq:new Float64Array(fft.n/4), amps:new Float64Array(fft.n/4)}
   let peak = 0, activity = 0
   for (let frame = 0; frame < n; frame++) {
     const spec = fft.frame(samples, frame*hop - fft.n/2)
     peaks.key = 0
-    const amp = candidates(spec, fft.n, vote, f, h, partial, tuning, peaks)
+    const amp = candidates(spec, fft.n, vote, f, h, partial, tuning, peaks, residual)
     registers[frame] = peaks.key
     lowerVote.fill(0)
     for(let k=12;k<N;k++){
@@ -499,9 +598,9 @@ export function melody(samples, report = () => {}) {
       lowerVote[k]=clamp((f[root]+odd)/(even+.1))*clamp(vote[root]/vote[k])
     }
     levels[frame] = amp; peak = Math.max(peak, amp)
+    updateTuning(tuning,frame)
     if (amp > 0) {
       activity++
-      if (frame % 40 === 39) tuning.shift = clamp(Math.atan2(tuning.y,tuning.x)/(2*Math.PI), -0.32, 0.32)
       for (let j = 0; j < STATES; j++) {
         let k = 0
         for (let i = 1; i < N; i++) if (vote[i] > vote[k]) k = i
@@ -512,6 +611,15 @@ export function melody(samples, report = () => {}) {
         lower[row] = lowerVote[k]
         first[row] = f[k]
         const h0 = k*9
+        // Retain the unrounded pitch of the strongest peak at each
+        // harmonic order until the melody path is known.
+        let weight = 0, total = 0
+        for (let h = h0+1; h <= h0+5; h++) {
+          const w = partial[h]**2
+          weight += w
+          total += w*residual[h]
+        }
+        detune[row] = weight ? total/weight : 0
         evidence[row] = Math.min(f[k],Math.max(partial[h0+2],partial[h0+4]),Math.max(partial[h0+3],partial[h0+5]))
         if (j < PRIMARY && f[k] > 0.16) {
           persistent[k]++
@@ -583,6 +691,7 @@ export function melody(samples, report = () => {}) {
   reviewRegister(keys,candidatesAt,first,values,levels,strength)
   reviewPartials(keys,candidatesAt,lower)
   reviewSeries(keys, registers, candidatesAt, first, evidence, stationary)
+  reviewLandings(keys,candidatesAt,detune,first,values,levels,stationary,evidence)
   const notes = [], chroma = new Float64Array(12)
   for (let i = 0; i < n;) {
     const key = keys[i]
@@ -592,10 +701,15 @@ export function melody(samples, report = () => {}) {
       end++
     }
     if (key && end-i>=2) {
-      let confidence = 0
+      let confidence = 0, series = 0, dominant = 0
       const companions = new Map()
       for (let j = i; j < end; j++) {
         const base = j*STATES
+        // Keep register evidence separate from the confidence margin.
+        // Loud upper harmonics can hide a correctly identified low note.
+        if (registers[j] === key) series++
+        if (candidatesAt[base] === key && first[base] > .5 && lower[base] < .1 &&
+            spectral[base+1] < .6*spectral[base]) dominant++
         let lead = 0, rival = 0
         for (let r=base; r<base+STATES; r++) {
           if (candidatesAt[r]===key) lead = values[r]
@@ -614,7 +728,13 @@ export function melody(samples, report = () => {}) {
       const supporting = [...companions].filter(([,count]) => count >= 0.68*(end-i))
         .sort((a,b) => b[1]-a[1]).slice(0,2).map(([k]) => k)
       const start = Math.max(0,(i-0.5)*TICK), finish = Math.min(samples.length/RATE,(end-0.5)*TICK)
-      notes.push({start, end: finish, midi:key, confidence:confidence/(end-i), supporting})
+      const duration = finish-start
+      confidence /= end-i
+      // Settled notes bound the correction to short or uncertain runs.
+      // Otherwise one strong note can pull a whole phrase into its octave.
+      const registerAnchor = (duration >= .13 && Math.max(series,dominant) >= .5*(end-i)) ||
+        (duration >= .18 && confidence >= .45)
+      notes.push({start, end: finish, midi:key, confidence, supporting, registerAnchor})
       chroma[key%12] += end-i
     }
     i=end
@@ -651,7 +771,9 @@ export function compactRegister(notes, sections = []) {
         const parent = new Uint8Array(offsets.length)
         costs = offsets.map((offset, k) => {
           const midi = note.midi + offset
-          if (offset && (note.edited || midi < LO || midi > HI)) return Infinity
+          // A measured anchor pins its register even if the shortest
+          // route through the phrase would erase an intentional leap.
+          if (offset && (note.registerAnchor || note.edited || midi < LO || midi > HI)) return Infinity
           // Prefer moving a short passing note to moving a long settled one.
           const change = Math.abs(offset / 12) * (.55 + Math.min(1, note.end - note.start))
           if (i === start) return change

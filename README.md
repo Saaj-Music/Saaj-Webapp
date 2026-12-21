@@ -67,4 +67,4 @@ python3 tabla-export.py
 python3 Checks/WebStudy.py
 ```
 
-**Playable** brings wide leaps closer together by default without retuning the recording. Select **Full range** for the same melody in its detected octaves. See [the overlap tests and remaining errors](Checks/Detection57.md).
+**Playable** brings uncertain octave jumps closer while keeping well-supported leaps. The recording stays in tune. Select **Full range** for the same melody in its detected octaves. See [the overlap tests](Checks/Detection57.md) and [the latest intonation and octave checks](Checks/Detection58.md).
