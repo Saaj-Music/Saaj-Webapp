@@ -67,4 +67,4 @@ python3 tabla-export.py
 python3 Checks/WebStudy.py
 ```
 
-Select **Compact** in the Melody menu to bring wide leaps closer together without retuning the recording. [Voice tracking and octave results](Checks/Detection56.md) compares the two versions.
+**Playable** brings wide leaps closer together by default without retuning the recording. Select **Full range** for the same melody in its detected octaves. See [the overlap tests and remaining errors](Checks/Detection57.md).
