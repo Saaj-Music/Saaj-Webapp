@@ -125,14 +125,14 @@ async function openTrack(track,file,autoplay=false){
     else route()
     const stored=track.id==='demo'?await fetch('assets/yaman.json').then(r=>r.json()):await db.read('scores',track.id).catch(()=>null)
     if(token!==generation)return
-    const cached=track.id==='demo'||stored?.version===8?stored:null
+    const cached=track.id==='demo'||stored?.version===9?stored:null
     const result=cached?.notes?cached:await analyze(buffer,f=>{if(token===generation){progress='Analysing · '+Math.round(f*100)+'%';updateStatus()}},controller.signal)
     if(token!==generation)return
     // Earlier corrections refer to note indices. Preserve the corrected
     // line and refresh timing separately so indices cannot move under edits.
     const edited=stored?.notes&&!cached&&Object.keys(edits).some(k=>k.startsWith('-1:'))
     original=edited?{...result,notes:stored.notes}:result
-    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:8}).catch(()=>{})
+    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:9}).catch(()=>{})
     // In old libraries the estimate and an override shared one field.
     // Keep the user's explicit correction if it differed from that estimate.
     if(!track.manualSa&&!track.sectionsSa&&track.tonic!=null&&stored?.tonic!==track.tonic)
@@ -217,7 +217,7 @@ function renderPlayer(){
   const t=rhythm?.taal,bpm=rhythm?.bpm
   main.innerHTML=`<section class="hero">
     <div class="eyebrow">${icon('audio-lines',17)} ${current.id==='demo'?'Harmonium study':'Now playing'} <span id="status"></span></div>
-    <div class="track-heading"><h1>${esc(current.name)}</h1>
+    <div class="track-heading"><h1 title="${esc(current.name)}">${esc(current.name)}</h1>
     ${current.id==='demo'?'':btn('favorite','heart','Favourite',current.fav?'hot':'')}</div>
     <div class="meta">${metadata(t,bpm)}</div>
     <div class="wave-area"><canvas class="wave" role="slider" aria-label="Recording position" tabindex="0"></canvas></div>
@@ -269,7 +269,7 @@ function fillBeats(){
 function drawDock(){
   if(!current)return
   dock.innerHTML=`<div class="wrap player-bar">
-   <a class="dock-track" href="#player"><img src="assets/harmonium.jpg" alt=""><span><b>${esc(current.name)}</b><small>${pc(p.playingSa())} · ${p.rate}×${p.loop?' · Loop':''}</small></span></a>
+   <a class="dock-track" href="#player" title="${esc(current.name)}"><img src="assets/harmonium.jpg" alt=""><span><b>${esc(current.name)}</b><small>${pc(p.playingSa())} · ${p.rate}×${p.loop?' · Loop':''}</small></span></a>
    <div class="dock-transport">${btn('back','rotate-ccw','Back 5 seconds','skip')}${btn('play','play','Play','play')}${btn('forward','rotate-cw','Forward 5 seconds','skip')}</div>
    <div class="dock-wave"><button class="elapsed" data-act="time"></button><canvas class="wave" role="slider" tabindex="0" aria-label="Player position"></canvas><span>${stamp(p.duration)}</span></div>
    <div class="mix-modes" role="group" aria-label="Listen to">${['Audio','Both','Guide keys'].map(mode=>`<button data-mode="${mode}" aria-pressed="${mode===p.mode}">${mode}</button>`).join('')}</div>
@@ -329,8 +329,9 @@ function drawWave(canvas,t){
     if(big){
       c.font='600 11px DM, sans-serif'
       const name=pc(tonic),box=c.measureText(name).width+8
-      c.fillRect(u,0,box,16);c.fillStyle=getComputedStyle(document.body).getPropertyValue('--paper')
-      c.fillText(name,u+4,12)
+      const labelX=clamp(u,0,Math.max(0,w-box))
+      c.fillRect(labelX,0,box,16);c.fillStyle=getComputedStyle(document.body).getPropertyValue('--paper')
+      c.fillText(name,labelX+4,12)
     }
   }
   c.fillStyle=played;c.fillRect(clamp(x-1,0,w-2),0,2,h)
@@ -473,7 +474,7 @@ function urlForm(){
 }
 function library(){
   main.innerHTML=`<div class="room-title"><h1>Library</h1><span class="muted">${tracks.length} saved here</span></div>
-   <div class="library-filter row"><label>${icon('search')}<input type="search" placeholder="Search recordings" aria-label="Search recordings" value="${esc(filter)}"></label>
+   <div class="library-filter row"><label>${icon('search')}<input type="search" placeholder="Search" aria-label="Search recordings" value="${esc(filter)}"></label>
    <button class="btn" data-act="favs" aria-pressed="${fav}">${icon('heart')}Favourites</button></div><div id="tracks"></div>
    <p class="hint">Saved in this browser on this device. Keep a backup of any recording you want to keep.</p>`
   $('input[type=search]').oninput=e=>{filter=e.target.value;trackList()}
@@ -482,7 +483,7 @@ function library(){
 function trackList(){
   const rows=tracks.filter(t=>(!fav||t.fav)&&t.name.toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>b.last-a.last)
   $('#tracks').innerHTML=rows.map(t=>`<div class="track" data-track="${t.id}">
-    <button data-act="open"><span class="art">${icon(t===current&&p.playing?'pause':'play')}</span><span><b>${esc(t.name)}</b><small>${stamp(t.duration)} · ${new Date(t.created).toLocaleDateString()} · ${t.file?'Temporary':t.ready?'Notes ready':'Saved'}</small></span></button>
+    <button data-act="open" title="${esc(t.name)}"><span class="art">${icon(t===current&&p.playing?'pause':'play')}</span><span><b>${esc(t.name)}</b><small>${stamp(t.duration)} · ${new Date(t.created).toLocaleDateString()} · ${t.file?'Temporary':t.ready?'Notes ready':'Saved'}</small></span></button>
     ${btn('favorite','heart','Favourite',t.fav?'hot':'')}${btn('manage','ellipsis','Recording options')}</div>`).join('')||
    `<div class="empty"><h2>${tracks.length?'No matches':'Your recordings'}</h2><button class="btn" data-act="add">${icon('plus')}Add a recording</button></div>`
 }
@@ -490,7 +491,7 @@ async function manage(track){
   dialog(track.name,`<div class="add-list"><button data-act="rename">${icon('pencil')}Rename</button>
   <button data-act="download">${icon('download')}Save original</button>
   ${navigator.share?'<button data-act="share">Share recording</button>':''}
-  <button data-act="delete">${icon('trash-2')}Delete</button></div>`)
+  <button data-act="delete">${icon('trash-2')}Delete</button></div>`,'record')
   modal.querySelector('.add-list').onclick=async e=>{
     const act=e.target.closest('button')?.dataset.act
     if(act==='delete'){

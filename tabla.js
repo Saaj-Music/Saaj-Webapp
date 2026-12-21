@@ -422,7 +422,7 @@ export function mountTabla(el, api) {
     </div>
     <dialog class="tb-book" data-t="chooser" aria-label="Choose a taal">
       <div class="tb-dialoghead"><strong>Choose a taal</strong>${button('close','Close','close')}</div>
-      <label class="tb-search">${glyph('search')}<input type="search" data-t="search" placeholder="Search by taal, variation or beats" aria-label="Search taals" autocomplete="off"></label>
+      <label class="tb-search">${glyph('search')}<input type="search" data-t="search" placeholder="Search taals & beats" aria-label="Search taals" autocomplete="off"></label>
       <div class="tb-filters"><button type="button" data-t="filter" aria-pressed="false">${glyph('mark')}Bookmarks</button>
         <button type="button" data-t="create">${glyph('plus')}Add theka</button></div>
       <div data-t="results"></div>

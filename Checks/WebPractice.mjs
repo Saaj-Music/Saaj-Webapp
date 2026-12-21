@@ -2,6 +2,7 @@
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
+import {layoutChecks,recordingChecks} from './WebLayout.mjs'
 const {chromium,webkit,firefox}=createRequire(import.meta.url)('playwright')
 const engine=process.argv[2]||'chromium'
 const chrome=engine==='chromium'
@@ -36,6 +37,7 @@ const awaitPlay=()=>page.waitForFunction(()=>document.querySelector('.play')?.ti
 try{
  await page.goto(process.env.VISMAAD_URL||'http://127.0.0.1:4173/')
  await ready()
+ await layoutChecks(page)
  for(const width of [320,390,768,820,880,1024,1400]){
    await page.setViewportSize({width,height:860})
    for(const room of ['keys','tuner','tabla','library','player']){
@@ -127,6 +129,7 @@ try{
  await close()
  console.log(engine,'scale edit, lock, reload and restore pass')
  await $('#nav a[href="#library"]').click()
+ await recordingChecks(page)
  await act('manage');await act('rename');await $('dialog input').fill('Practice clip');await $('dialog .primary').click()
  await act('favorite');await act('favs');await $('.track b:text("Practice clip")').waitFor()
  await act('manage');await act('delete');await $('#remove').click();await $('.empty').waitFor()

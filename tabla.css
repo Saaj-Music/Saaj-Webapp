@@ -1,7 +1,7 @@
 .vm-tabla {
   --wash: color-mix(in srgb, var(--accent) 10%, var(--surface));
   display: grid;
-  grid-template-columns:minmax(0, 1fr) minmax(278px, 29%);
+  grid-template-columns:minmax(0, 1fr) minmax(298px, 29%);
   align-items: start;
   gap: clamp(22px,4.5vw,72px);
   color: var(--ink);
@@ -69,7 +69,7 @@
 .vm-tabla .tb-tip:empty {display:none}
 .vm-tabla .tb-tip b {font:500 1.5rem/1.2 var(--serif);color:var(--accent)}
 .vm-tabla .tb-tip p,.vm-tabla .tb-more p {color:var(--muted);line-height:1.55;margin-top:4px}
-.vm-tabla .tb-controls {min-width:0;padding:22px;background:var(--surface);border:1px solid var(--line);border-radius:22px}
+.vm-tabla .tb-controls {min-width:0;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:22px}
 .vm-tabla .tb-play {
   flex:none; background:var(--ink);color:var(--paper);border-radius:50%;width:54px;height:54px
 }
@@ -80,7 +80,7 @@
 .vm-tabla .tb-time label {display:flex;flex-direction:column;align-items:center;gap:1px;width:57px;font-weight:600;font-size:.71rem;color:var(--muted);letter-spacing:.035em}
 .vm-tabla [data-t=bpm] {
   appearance:textfield;width:100%;border:0;padding:0;text-align:center;
-  font-size:1.8rem;line-height:1.1;color:var(--ink);letter-spacing:-.045em;background:transparent
+  font-size:min(1.8rem,29px);line-height:1.1;color:var(--ink);letter-spacing:-.045em;background:transparent
 }
 .vm-tabla [data-t=bpm]::-webkit-inner-spin-button,.vm-tabla [data-t=bpm]::-webkit-outer-spin-button {appearance:none}
 .vm-tabla input[type=range] {width:100%;min-width:0;height:36px;accent-color:var(--accent);cursor:pointer;margin:0;padding:0}
@@ -105,7 +105,7 @@
 .vm-tabla .tb-more label:has(select) {margin-bottom:10px}
 .vm-tabla .tb-more p {font-size:.83rem}
 .vm-tabla .tb-book {
-  position:fixed;margin:auto;inset:0;width:min(490px,calc(100% - 24px));max-width:none;
+  position:fixed;margin:auto;inset:0;width:min(490px,calc(100% - 2 * max(12px,var(--edge))));max-width:none;
   height:min(660px,85dvh);padding:0 20px;color:var(--ink);background:var(--surface);
   border:1px solid var(--line);border-radius:22px;box-shadow:0 24px 68px #0002;
 }
@@ -116,6 +116,7 @@
 .vm-tabla .tb-search input {height:46px;flex:1;min-width:0;background:transparent;border:none;font-size:16px}
 .vm-tabla [data-t=results] {overflow:auto;overscroll-behavior:contain;min-height:0;padding-bottom:14px}
 .vm-tabla [data-t=results] button {justify-content:space-between;text-align:left;width:100%;min-height:68px;padding:8px 10px;border-radius:0;border-bottom:1px solid var(--line);font-weight:550}
+.vm-tabla [data-t=results] button span:first-child {overflow-wrap:anywhere}
 .vm-tabla [data-t=results] small {display:block;color:var(--muted);font-weight:400}
 .vm-tabla [data-t=results] button span:last-child {font-size:.84rem;color:var(--accent);display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
 @media(hover:hover) {
@@ -131,7 +132,9 @@
   .vm-tabla .tb-marker {font-size:.71rem}
 }
 @container(max-width:400px) {
-  .vm-tabla .tb-top {gap:8px}
+  .vm-tabla .tb-top {gap:8px;flex-wrap:wrap}
+  .vm-tabla .tb-cycle {flex:1 1 max-content}
+  .vm-tabla .tb-variation {flex:1 1 120px}
   .vm-tabla .tb-cell b {font-size:14px}
   .vm-tabla [data-t=grouping] {font-size:.75rem}
   .vm-tabla .tb-cells:has(.tb-cell:nth-child(5)) {grid-template-columns:repeat(auto-fit,minmax(min(44px,100%),1fr))}
