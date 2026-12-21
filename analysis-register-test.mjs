@@ -53,10 +53,12 @@ if (process.argv[2]) {
   const rows = readFileSync(process.argv[3],'utf8').trim().split(/\r?\n/).slice(1)
   // Count annotated time separately from onset matches in analysis-test.
   // Sample every 10 ms from each reference attack until its exclusive end.
-  let correct = 0, frames = 0, octave = 0, missing = 0
+  let correct = 0, frames = 0, octave = 0, missing = 0, midpoints = 0
   for (const row of rows) {
     const [,a,b,,m] = row.split(',')
     assert.ok(+b > +a && +b <= samples.length/RATE)
+    const middle = (+a + +b)/2
+    if (notes.find(n=>n.start<=middle && middle<n.end)?.midi === +m) midpoints++
     for (let t = +a; t < +b-1e-6; t += .01) {
       const got = notes.find(n=>n.start<=t && t<n.end)?.midi
       frames++
@@ -65,5 +67,6 @@ if (process.argv[2]) {
       else if (Math.abs(got-m) === 12) octave++
     }
   }
+  console.log('Annotated midpoints',{midpoints,total:rows.length})
   console.log('Annotated pitch frames',{correct,frames,octave,missing})
 }

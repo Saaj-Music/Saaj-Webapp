@@ -59,7 +59,8 @@ export class FFT {
 
 // Spectral peaks below the noise floor cannot vote for subharmonics. Each
 // surviving peak supports several alternatives until the full phrase is seen.
-const LO = 36, HI = 92, N = HI - LO + 1, STATES = 6, TICK = 2 * STEP
+const LO = 36, HI = 92, N = HI - LO + 1, TICK = 2 * STEP
+const PRIMARY = 6, STATES = PRIMARY + 2
 // Independent register evidence for sounds dominated by one harmonic series.
 // The loudest peak may be a high reed or string partial. A candidate must
 // explain nearly all peak energy, including both even and odd orders. If the
@@ -327,7 +328,7 @@ function reviewPartials(keys,candidatesAt,lower){
 // Only use a stable harmonic series in a predominantly single-voice
 // neighbourhood. Review second- and third-partial errors, in either
 // direction. Genuine leaps survive when the measured series moves too.
-function reviewSeries(keys, registers) {
+function reviewSeries(keys, registers, candidatesAt, first, evidence, stationary) {
   for (let i = 0; i < keys.length;) {
     const m = registers[i]
     let end = i+1
@@ -345,9 +346,21 @@ function reviewSeries(keys, registers) {
         let start = i, last = end
         while (start > 0 && start > i-4 && !registers[start-1] && keys[start-1] === keys[i]) start--
         while (last < keys.length && last < end+4 && !registers[last] && keys[last] === keys[end-1]) last++
-        for (let j = start; j < last; j++) {
-          const d = Math.abs(keys[j]-m)
-          if (d === 12 || d === 19) keys[j] = m
+        // A held reed and a moving voice can jointly fit the series of
+        // a much lower, absent pitch. Check the whole run before replacing
+        // a rooted melody, so the guard cannot split one key into trills.
+        let competitor = 0, rooted = 0
+        for (let j = i; j < end; j++) {
+          for (let r = j*STATES; r < (j+1)*STATES; r++) {
+            if (candidatesAt[r] === m && first[r] > .08) rooted++
+            if (stationary[j] && candidatesAt[r] === keys[j] && keys[j] > m && evidence[r] > .15) competitor++
+          }
+        }
+        if (rooted >= .2*(end-i) || competitor < .5*(end-i)) {
+          for (let j = start; j < last; j++) {
+            const d = Math.abs(keys[j]-m)
+            if (d === 12 || d === 19) keys[j] = m
+          }
         }
       }
     }
@@ -371,6 +384,85 @@ function voiceSupport(registers, i) {
     if (Math.abs(registers[j]-pitch) <= 5) phrase++
   }
   return clamp((near-2)/4) * clamp((phrase-10)/12)
+}
+
+// A brief overlap can push a real note just outside the usual six peaks.
+// Retain two extra measured candidates only if they also rank in the top
+// three at two nearby times (within 70 ms). This cannot extend a pitch
+// through silence. Only the original six vote for Sa and track occupancy.
+function confirmMaskedPitches(n, candidatesAt, values, first, evidence, lower) {
+  for (let i = 0; i < n; i++) {
+    for (let r = i*STATES+PRIMARY; r < (i+1)*STATES; r++) {
+      const key = candidatesAt[r]
+      if (!key) break
+      let count = 0
+      for (let j = Math.max(0,i-3); j <= Math.min(n-1,i+3) && count < 2; j++) {
+        if (j === i) continue
+        for (let k = j*STATES; k < j*STATES+3; k++) {
+          if (candidatesAt[k] === key) count++
+        }
+      }
+      if (count < 2) {
+        candidatesAt[r] = 0
+        values[r] = first[r] = evidence[r] = lower[r] = 0
+      }
+    }
+  }
+}
+
+// Find a persistent pitch in a local 3.5 s window. Require a distinct
+// candidate with its own fundamental, odd and even partials. A single
+// sustained note and its second to fourth harmonics cannot qualify alone.
+function discountBacking(n, candidatesAt, values, first, evidence, lower) {
+  const stationary = new Uint8Array(n)
+  const present = new Int32Array(N), competing = new Int32Array(N)
+  function slide(i, direction) {
+    const row = i*STATES
+    for (let r = row; r < row+PRIMARY; r++) {
+      if (first[r] < .12) continue
+      const k = candidatesAt[r]-LO
+      present[k] += direction
+      for (let q = row; q < row+3; q++) {
+        if (evidence[q] < .17) continue
+        const interval = Math.abs(candidatesAt[q]-candidatesAt[r])
+        if (interval < 2 || interval === 12 || interval === 19 || interval === 24) continue
+        competing[k] += direction
+        break
+      }
+    }
+  }
+  let left = 0, right = 0
+  for (let i = 0; i < n; i++) {
+    while (right < n && right <= i+75) slide(right++,1)
+    while (left < i-75) slide(left++,-1)
+    const size = right-left
+    if (size < 48) continue
+    let best = 0
+    for (let k = 0; k < N; k++) {
+      if (present[k] < size*.75 || competing[k] < size*.24) continue
+      const score = present[k]+competing[k]
+      if (score > best) {
+        best = score
+        stationary[i] = k+LO
+      }
+    }
+    if (!stationary[i]) continue
+    // The persistent peak may itself be the second or third partial.
+    // Discount these related hypotheses in both directions. Keep the
+    // unweighted spectrum for supporting chords.
+    const row = i*STATES
+    for (let r = row; r < row+PRIMARY; r++) {
+      const d = Math.abs(candidatesAt[r]-stationary[i])
+      if (d === 0 || d === 12 || d === 19) values[r] *= .6
+    }
+    // Over a nearly continuous drone the singer's upper partial can
+    // remain the loudest moving peak. Only attenuate it in proportion
+    // to independent odd-partial evidence for the lower period.
+    const occupancy = present[stationary[i]-LO]/size
+    const weight = .7*clamp((occupancy-.9)/.1)
+    for (let r = row; r < row+STATES; r++) values[r] *= 1-weight*lower[r]
+  }
+  return stationary
 }
 
 export function melody(samples, report = () => {}) {
@@ -421,7 +513,7 @@ export function melody(samples, report = () => {}) {
         first[row] = f[k]
         const h0 = k*9
         evidence[row] = Math.min(f[k],Math.max(partial[h0+2],partial[h0+4]),Math.max(partial[h0+3],partial[h0+5]))
-        if (f[k] > 0.16) {
+        if (j < PRIMARY && f[k] > 0.16) {
           persistent[k]++
           if (k + LO < 55) bass[(k+LO)%12] += f[k]
         }
@@ -430,7 +522,9 @@ export function melody(samples, report = () => {}) {
     }
     if (!(frame % 100)) report(frame / n * 0.85)
   }
+  confirmMaskedPitches(n, candidatesAt, values, first, evidence, lower)
   const spectral = values.slice()
+  const stationary = discountBacking(n, candidatesAt, values, first, evidence, lower)
   localRegister(n, candidatesAt, values, first, evidence)
   // Viterbi search including an explicit silence state. Penalise unlikely
   // register jumps but permit a real leap when the evidence persists.
@@ -488,7 +582,7 @@ export function melody(samples, report = () => {}) {
   }
   reviewRegister(keys,candidatesAt,first,values,levels,strength)
   reviewPartials(keys,candidatesAt,lower)
-  reviewSeries(keys, registers)
+  reviewSeries(keys, registers, candidatesAt, first, evidence, stationary)
   const notes = [], chroma = new Float64Array(12)
   for (let i = 0; i < n;) {
     const key = keys[i]
