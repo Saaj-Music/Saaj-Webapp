@@ -563,6 +563,226 @@ function reviewLandings(keys, candidatesAt, detune, first, values, levels, stati
   }
 }
 
+// Estimate the accompaniment across four seconds at a time. Demand a
+// persistent, rich harmonic series under a second, moving line. A loud
+// vowel or a held chord alone must not trigger spectral subtraction.
+function phraseSpectrum(samples, fft, hop) {
+  const frames = Math.ceil(samples.length/hop)
+  const bins = Math.ceil(4200*fft.n/RATE)+1, stride = 5, size = 35
+  const frame = i => fft.frame(samples,i*hop-fft.n/2)
+  if (frames < size*stride) return frame
+  const rows = Array.from({length:size},()=>new Float64Array(fft.mag.length))
+  const profile = new Float32Array(bins), quantiles = new Float32Array(bins)
+  const column = new Float32Array(size)
+  let last = -1, active = false
+
+  // Look between harmonics of the sustained tone for several other
+  // pitches. Brief bleed or a simple amplitude swell is insufficient.
+  function moving(root, strongest) {
+    const tally = new Uint8Array(12)
+    for (const row of rows) {
+      let selected = 0, best = strongest*.18
+      for (let b=15; b<210; b++) {
+        if (row[b]<row[b-1] || row[b]<row[b+1]) continue
+        const rank = Math.round(b/root)
+        if (Math.abs(b-root*rank) < 1.6+rank*.4) continue
+        const value = row[b]-profile[b]
+        if (value > best) { best = value; selected = b }
+      }
+      if (selected) tally[Math.round(hzMidi(selected*RATE/fft.n))%12]++
+    }
+    return tally.filter(n=>n>=2).length >= 3
+  }
+
+  function sustained() {
+    let total = 0, persistent = 0, strongest = 0
+    // Lower and upper quartiles distinguish the energy shared by the
+    // phrase from individual attacks without requiring a quiet intro.
+    for (let b=7; b<bins; b++) {
+      for (let f=0; f<size; f++) column[f] = rows[f][b]
+      column.sort()
+      const q = column[9]
+      strongest = Math.max(strongest,q)
+      total += column[27]**2
+      persistent += q*q
+      profile[b] = q
+      quantiles[b] = column[30]
+    }
+    if (strongest < .001 || persistent < total*.08 || persistent > total*.96) return false
+    const peaks = []
+    let narrow = 0, stable = 0
+    for (let b=8; b<bins-1; b++) {
+      const left = profile[b-1], mid = profile[b], right = profile[b+1]
+      if (mid < strongest*.10 || mid <= left || mid <= right) continue
+      const position = b+.5*(left-right)/(left+right-2*mid)
+      for (let f=0; f<size; f++) column[f] = rows[f][b]
+      column.sort()
+      peaks.push({position,power:mid*mid})
+      narrow += mid*mid
+      stable += mid*mid*column[5]/column[28]
+    }
+    if (narrow < .30*persistent || stable < .52*narrow) return false
+    for (const {position:root} of peaks) {
+      if (root*RATE/fft.n < 78 || root*RATE/fft.n > 540) continue
+      let group = 0, upper = 0, count = 0
+      for (const {position,power} of peaks) {
+        const rank = Math.round(position/root)
+        if (rank < 1 || rank > 12 || Math.abs(position-root*rank) > .8+rank*.35) continue
+        group += power
+        if (rank >= 4) upper += power
+        count++
+      }
+      if (group >= .8*narrow && upper >= .2*group && count >= 5 && moving(root,strongest)) {
+        // Suppress the upper envelope only near the sustained partials.
+        // Cap the subtraction where the moving line crosses a partial.
+        for (let b=7; b<bins; b++) {
+          const rank = Math.round(b/root)
+          if (rank && Math.abs(b-rank*root) <= 2.5+rank*.3) profile[b] = Math.min(2.4*profile[b],quantiles[b]*1.05)
+          else profile[b] *= .8
+        }
+        return true
+      }
+    }
+    return false
+  }
+  return i => {
+    // The ring buffer always covers the whole phrase and is independent
+    // of track length. Reuse its spectrum for the next seven slices.
+    const end = Math.min(Math.floor((frames-1)/stride),Math.max(size-1,Math.floor(i/(stride*7))*7+20))
+    if (end > last) {
+      while (last < end) {
+        last++
+        rows[last%size].set(frame(last*stride))
+      }
+      active = sustained()
+    }
+    // Reuse the spectra already computed for the rolling estimate.
+    // Subtract on a scratch copy so the stored observations remain raw.
+    if (i%stride === 0) fft.mag.set(rows[(i/stride)%size])
+    else frame(i)
+    if (active) {
+      for (let b=7; b<bins; b++) fft.mag[b] = Math.max(.002*fft.mag[b],fft.mag[b]-profile[b])
+    }
+    return fft.mag
+  }
+}
+
+// Match four landmarks bracketing a disputed swar. The missing middle
+// is deliberately excluded from the search key. Index relative pitches
+// so a return at another Sa can vote in the original register.
+function reviewPhrases(keys, candidatesAt, detune, first, values, evidence, stationary) {
+  const landmarks = []
+  for (let a=0; a<keys.length;) {
+    const midi = keys[a]
+    let b = a+1
+    while (b<keys.length && keys[b] === midi) b++
+    // Allow intervening grace notes. The landmarks are only a matching
+    // index, never a quantisation of the notes being taught.
+    if (midi && b-a >= 5) {
+      let stable = 0
+      for (let f=a; f<b; f++) {
+        const row = f*STATES
+        if (candidatesAt[row] === midi && Math.abs(detune[row]) <= .24 &&
+            first[row] > .24 && stationary[f] !== midi) stable++
+      }
+      landmarks.push({start:a,end:b,midi,stable:stable >= .55*(b-a)})
+    }
+    a = b
+  }
+  if (landmarks.length < 10) return
+  const index = new Map()
+  for (let i=2; i<landmarks.length-2; i++) {
+    const [a,b,c,d,e] = landmarks.slice(i-2,i+3)
+    const span = e.start-a.start
+    if (span < 23 || span > 175 || Math.max(b.start-a.end,c.start-b.end,d.start-c.end,e.start-d.end) > 20) continue
+    if (new Set([a.midi,b.midi,d.midi,e.midi]).size < 3) continue
+    const intervals = [b.midi-a.midi,d.midi-a.midi,e.midi-a.midi].join(',')
+    if (!index.has(intervals)) index.set(intervals,[])
+    index.get(intervals).push({a,b,c,d,e,span})
+  }
+  for (const repeats of index.values()) {
+    for (let i=0; i<repeats.length; i++) {
+      const t = repeats[i]
+      if (t.c.stable) continue
+      let proposal = 0, conflicts = false
+      // Read only the immutable first pass so a correction can never
+      // become evidence for another one. Cap work for long refrains.
+      for (let j=Math.max(0,i-12); j<=Math.min(i+12,repeats.length-1); j++) {
+        const s = repeats[j]
+        if (!s.c.stable || (t.a.start < s.e.end && s.a.start < t.e.end)) continue
+        const ratio = t.span/s.span
+        if (ratio < .60 || ratio > 1.67) continue
+        const timing = (x,y) => Math.abs(x.start-t.a.start-(y.start-s.a.start)*ratio)
+        const slack = 2+t.span*.075
+        if (Math.max(timing(t.b,s.b),timing(t.c,s.c),timing(t.d,s.d)) > slack) continue
+        if (Math.abs((t.c.end-t.c.start)-(s.c.end-s.c.start)*ratio) > slack) continue
+        const midi = s.c.midi+t.a.midi-s.a.midi
+        if (proposal && proposal !== midi) { conflicts = true; break }
+        proposal = midi
+      }
+      if (conflicts || proposal < LO || proposal > HI ||
+          proposal === t.c.midi || proposal === t.b.midi || proposal === t.d.midi) continue
+      const {start:a,end:b,midi} = t.c
+      const direction = proposal-midi
+      let overlap = 0, convincing = 0, held = 0
+      for (let f=a; f<b; f++) {
+        if (stationary[f] === proposal) continue
+        const row = f*STATES
+        for (let k=row; k<row+STATES; k++) {
+          const key = candidatesAt[k]
+          if (!key || first[k] < .16 || values[k] < .64*values[row]) continue
+          if (key === midi && Math.abs(detune[k]) < .24 && values[k] >= .85*values[row]) held++
+          // An indistinct boundary may be supported by fractional pitch
+          // alone. A larger change needs an actual harmonic series.
+          if (key === midi && Math.abs(direction) === 1 && direction*detune[k] > .32) overlap++
+          if (key === proposal && evidence[k] >= .12) convincing++
+        }
+      }
+      if (held >= .3*(b-a)) continue
+      if (overlap >= .7*(b-a) || convincing >= .6*(b-a)) keys.fill(proposal,a,b)
+    }
+  }
+}
+
+// Preserve short, articulated notes during practice. A transient without
+// harmonic support and a quiet crossing in the middle of vibrato have
+// different roles even when the decoder assigns the same MIDI key.
+function markArticulation(note, a, b, levels, peak, keys, detune, candidatesAt, evidence, measured) {
+  const length = b-a
+  if (length > 4 || !a || b >= levels.length) return
+  let top = 0, before = 0, left = Infinity, right = Infinity
+  let support = 0, found = 0, closest = Infinity, drift = 0
+  for (let f=Math.max(0,a-4); f<a; f++) {
+    before = Math.max(before,levels[f])
+    left = Math.min(left,levels[f])
+  }
+  for (let f=b; f<Math.min(levels.length,b+4); f++) right = Math.min(right,levels[f])
+  for (let f=a; f<b; f++) {
+    top = Math.max(top,levels[f])
+    const row = f*STATES
+    for (let k=row; k<row+STATES; k++) {
+      if (candidatesAt[k] !== note.midi) continue
+      if (evidence[k] > .13) support++
+      const offset = (keys[a-1]-note.midi)*detune[k]
+      closest = Math.min(closest,offset)
+      drift += offset
+      found++
+    }
+  }
+  left = Math.max(peak*.001,Math.min(left,levels[a]))
+  right = Math.max(peak*.001,Math.min(right,levels[b-1]))
+  if (keys[a-1] === keys[b] && Math.abs(note.midi-keys[b]) === 1 &&
+      found === length && closest > .08 && drift > .30*length &&
+      top < 1.45*left && levels[b] < 1.45*levels[b-1]) {
+    note.oscillation = true
+  }
+  if (note.confidence < .55 || !measured || support < .5*length) return
+  if ((top >= 2*left && top >= 1.5*right) ||
+      (length >= 3 && measured >= .75*length && top >= 1.15*before)) {
+    note.articulated = true
+  }
+}
+
 export function melody(samples, report = () => {}) {
   const fft = new FFT(2048), hop = HOP*2, n = Math.ceil(samples.length/hop)
   // A 102 ms Hann window captures turns with less smearing. Zero padding
@@ -582,8 +802,9 @@ export function melody(samples, report = () => {}) {
   const registers = new Uint8Array(n)
   const peaks = {key:0, freq:new Float64Array(fft.n/4), amps:new Float64Array(fft.n/4)}
   let peak = 0, activity = 0
+  const spectrum = phraseSpectrum(samples,fft,hop)
   for (let frame = 0; frame < n; frame++) {
-    const spec = fft.frame(samples, frame*hop - fft.n/2)
+    const spec = spectrum(frame)
     peaks.key = 0
     const amp = candidates(spec, fft.n, vote, f, h, partial, tuning, peaks, residual)
     registers[frame] = peaks.key
@@ -692,6 +913,7 @@ export function melody(samples, report = () => {}) {
   reviewPartials(keys,candidatesAt,lower)
   reviewSeries(keys, registers, candidatesAt, first, evidence, stationary)
   reviewLandings(keys,candidatesAt,detune,first,values,levels,stationary,evidence)
+  reviewPhrases(keys,candidatesAt,detune,first,values,evidence,stationary)
   const notes = [], chroma = new Float64Array(12)
   for (let i = 0; i < n;) {
     const key = keys[i]
@@ -734,7 +956,9 @@ export function melody(samples, report = () => {}) {
       // Otherwise one strong note can pull a whole phrase into its octave.
       const registerAnchor = (duration >= .13 && Math.max(series,dominant) >= .5*(end-i)) ||
         (duration >= .18 && confidence >= .45)
-      notes.push({start, end: finish, midi:key, confidence, supporting, registerAnchor})
+      const note = {start, end:finish, midi:key, confidence, supporting, registerAnchor}
+      markArticulation(note,i,end,levels,peak,keys,detune,candidatesAt,evidence,Math.max(series,dominant))
+      notes.push(note)
       chroma[key%12] += end-i
     }
     i=end
