@@ -66,3 +66,5 @@ export VISMAAD_IOS_ROOT=/path/to/ios-checkout
 python3 tabla-export.py
 python3 Checks/WebStudy.py
 ```
+
+Select **Compact** in the Melody menu to bring wide leaps closer together without retuning the recording. [Voice tracking and octave results](Checks/Detection56.md) compares the two versions.

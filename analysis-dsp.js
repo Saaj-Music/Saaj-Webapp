@@ -355,6 +355,24 @@ function reviewSeries(keys, registers) {
   }
 }
 
+// Score a moving harmonic series before the pitch path is committed.
+// Short vocal notes can each be too brief for reviewSeries, even though
+// the same voice remains clear as it slides between nearby pitches.
+// Require agreement over both the attack and its surrounding phrase.
+function voiceSupport(registers, i) {
+  const pitch = registers[i]
+  if (!pitch) return 0
+  let near = 0, phrase = 0
+  for (let j = Math.max(0, i-4); j < Math.min(registers.length, i+5); j++) {
+    if (Math.abs(registers[j]-pitch) <= 2) near++
+  }
+  if (near < 3) return 0
+  for (let j = Math.max(0, i-24); j < Math.min(registers.length, i+25); j++) {
+    if (Math.abs(registers[j]-pitch) <= 5) phrase++
+  }
+  return clamp((near-2)/4) * clamp((phrase-10)/12)
+}
+
 export function melody(samples, report = () => {}) {
   const fft = new FFT(2048), hop = HOP*2, n = Math.ceil(samples.length/hop)
   // A 102 ms Hann window captures turns with less smearing. Zero padding
@@ -435,6 +453,7 @@ export function melody(samples, report = () => {}) {
     }
     const confidence = clamp((highest - 0.35) / 0.72) * clamp((levels[i]-floor)/(floor*2))
     strength[i] = confidence
+    const voice = voiceSupport(registers, i)
     for (let k = 0; k < states; k++) {
       const key = k < STATES ? candidatesAt[row+k] : 0
       if (k < STATES && !key) { next[k] = -Infinity; continue }
@@ -447,7 +466,11 @@ export function melody(samples, report = () => {}) {
         if (path > best) { best = path; parent = j }
       }
       const reward = key ? confidence * values[row+k]/highest : 0.9 * (1-confidence)
-      next[k] = best+reward
+      // A louder overtone can steal several short syllables. Credit the
+      // lower register only when the same candidate has a fundamental and
+      // both even and odd harmonics. Keep confidence independent of context.
+      const supported = key && key === registers[i] && candidatesAt[row] >= key && evidence[row+k] > .09
+      next[k] = best + reward + (supported ? voice * .9 * confidence : 0)
       back[i*states+k] = parent
     }
     const swap = prev; prev = next; next = swap
@@ -507,4 +530,56 @@ export function melody(samples, report = () => {}) {
   for (const note of notes) note.swar = SWAR[(note.midi-tonic+48)%12]
   report(1)
   return {notes, tonic, tuningCents:Math.round(tuning.shift*100)}
+}
+
+// Optional practice arrangement. Compare octave choices across a connected
+// line so an early wrong turn needn't transpose everything that follows.
+// Never feed this representation back into transcription or Sa detection.
+export function compactRegister(notes, sections = []) {
+  const out = notes.slice()
+  const offsets = [0, -12, 12, -24, 24]
+  let section = 0
+  for (let start = 0; start < notes.length;) {
+    while (sections[section+1]?.start <= notes[start].start) section++
+    const boundary = sections[section+1]?.start ?? Infinity
+    let end = start + 1, leap = false
+    while (end < notes.length && notes[end].start < boundary &&
+           notes[end].start - notes[end-1].end < .5) {
+      if (Math.abs(notes[end].midi - notes[end-1].midi) >= 8) leap = true
+      end++
+    }
+    if (leap) {
+      let costs = offsets.map(() => Infinity)
+      const path = []
+      for (let i = start; i < end; i++) {
+        const note = notes[i]
+        const interval = i > start ? note.midi - notes[i-1].midi : 0
+        const parent = new Uint8Array(offsets.length)
+        costs = offsets.map((offset, k) => {
+          const midi = note.midi + offset
+          if (offset && (note.edited || midi < LO || midi > HI)) return Infinity
+          // Prefer moving a short passing note to moving a long settled one.
+          const change = Math.abs(offset / 12) * (.55 + Math.min(1, note.end - note.start))
+          if (i === start) return change
+          let best = Infinity
+          for (let j = 0; j < offsets.length; j++) {
+            const distance = Math.abs(interval + offset - offsets[j])
+            // Keep steps intact. Never create a new leap to save a later one.
+            if (j !== k && (Math.abs(interval) < 8 || distance > 6)) continue
+            const score = costs[j] + Math.max(0, distance - 6) ** 2 + (j === k ? 0 : .5)
+            if (score < best) { best = score; parent[k] = j }
+          }
+          return best + change
+        })
+        path.push(parent)
+      }
+      let k = costs.indexOf(Math.min(...costs))
+      for (let i = end-1; i >= start; i--) {
+        if (k) out[i] = {...notes[i], midi:notes[i].midi + offsets[k]}
+        k = path[i-start][k]
+      }
+    }
+    start = end
+  }
+  return out
 }

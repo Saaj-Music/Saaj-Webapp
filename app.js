@@ -1,3 +1,4 @@
+import {compactRegister} from './analysis-dsp.js'
 import {interpret} from './interpretation.js'
 import {buildGuide} from './beat-guide.js'
 import {context,Player,upper} from './player.js'
@@ -124,14 +125,14 @@ async function openTrack(track,file,autoplay=false){
     else route()
     const stored=track.id==='demo'?await fetch('assets/yaman.json').then(r=>r.json()):await db.read('scores',track.id).catch(()=>null)
     if(token!==generation)return
-    const cached=track.id==='demo'||stored?.version===5?stored:null
+    const cached=track.id==='demo'||stored?.version===6?stored:null
     const result=cached?.notes?cached:await analyze(buffer,f=>{if(token===generation){progress='Analysing · '+Math.round(f*100)+'%';updateStatus()}},controller.signal)
     if(token!==generation)return
     // Earlier corrections refer to note indices. Preserve the corrected
     // line and refresh timing separately so indices cannot move under edits.
     const edited=stored?.notes&&!cached&&Object.keys(edits).some(k=>k.startsWith('-1:'))
     original=edited?{...result,notes:stored.notes}:result
-    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:5}).catch(()=>{})
+    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:6}).catch(()=>{})
     // In old libraries the estimate and an override shared one field.
     // Keep the user's explicit correction if it differed from that estimate.
     if(!track.manualSa&&!track.sectionsSa&&track.tonic!=null&&stored?.tonic!==track.tonic)
@@ -159,7 +160,8 @@ function importBlob(file,name=file.name?.replace(/\.[^.]+$/,'')||'Recording'){
   return openTrack({id:crypto.randomUUID?.()||Date.now().toString(),name:name.slice(0,128),activate:true},file)
 }
 function revise(){
-  p.notes=interpret(shown?.notes||[],detail,edits,source)
+  const notes=interpret(shown?.notes||[],detail==='Compact'?'Playable':detail,edits,source)
+  p.notes=detail==='Compact'?compactRegister(notes,p.sectionsSa):notes
 }
 let rhythm,regions=[]
 function rhythmGrid(){
@@ -232,7 +234,7 @@ function renderPlayer(){
       <div class="section-head"><h2>Melody</h2>${btn('full',full?'minimize-2':'maximize-2',full?'Exit full screen':'Full-screen practice')}</div>
       <div class="row note-controls">
         <select id="source" aria-label="Transcription source"><option value="-1">Main tune</option>${p.stems.length?'':'<option value="-2">Separate parts…</option>'}${p.stems.map((s,i)=>`<option value="${i}" ${i===source?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
-        <select id="detail" aria-label="Melodic detail">${['Essential','Playable','Expressive'].map(x=>`<option ${x===detail?'selected':''}>${x}</option>`).join('')}</select>
+        <select id="detail" aria-label="Melodic detail">${['Essential','Playable','Compact','Expressive'].map(x=>`<option ${x===detail?'selected':''}>${x}</option>`).join('')}</select>
         ${btn('options','settings-2','Guide instrument and chords')}
       </div>
       <div class="phrase" id="phrase"></div>
@@ -635,6 +637,7 @@ function scale(){
     if(track!==current)return
     track.manualSa=sections
     p.sectionsSa=sections??original?.sectionsSa??[{start:0,tonic:original?.tonic??60}]
+    revise()
     if(p.fixedSa!=null){
       let delta=p.fixedSa-p.sectionsSa[0].tonic
       if(delta>12)delta-=12
@@ -803,7 +806,7 @@ function correct(){
 function guide(){
   dialog('Guide keys',`<label>Instrument<select id="guide">${options(instruments,instruments.indexOf(p.instrument))}</select></label>
     <label class="row check"><input type="checkbox" id="chords" ${p.chords?'checked':''}> Include detected supporting notes</label>
-    <p class="hint">Essential keeps longer notes. Playable includes turns. Expressive includes short passing notes.</p>
+    <p class="hint">Essential keeps longer notes. Playable includes turns. Compact moves wide leaps into nearby octaves for practice and leaves the recording untouched. Expressive includes short passing notes.</p>
     <button class="btn primary" data-act="close">Done</button>`)
   $('#guide').onchange=e=>{p.instrument=instruments[+e.target.value];keyboard?.set({instrument:p.instrument});p.refreshGuide()}
   $('#chords').onchange=e=>{p.chords=e.target.checked;p.refreshGuide();resetView()}
