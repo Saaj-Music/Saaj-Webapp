@@ -55,6 +55,10 @@
 </section>
 <section id="software">
 <h2>Audio software</h2>
+<p>Local audio extraction from phone videos uses <a href="https://www.npmjs.com/package/mediabunny/v/1.66.8">Mediabunny 1.66.8</a> by Vanilagy and contributors. <a href="vendor/mediabunny-license.txt">Mozilla Public License 2.0</a> · <a href="https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz">Original package with source</a>.</p>
+<p>Instrument transcription uses <a href="https://github.com/spotify/basic-pitch">Basic Pitch</a> by Spotify AB. Saaj bundles a WebAssembly implementation with the instrument model weights. <a href="vendor/basic-pitch/LICENSE.txt">Licence and attribution</a>.</p>
+<p>The optional Mac engine also uses <a href="https://github.com/deezer/spleeter">Spleeter</a> and <a href="https://github.com/facebookresearch/demucs">Demucs</a>. Their notices ship with the engine’s model files.</p>
+<p>Vocal pitch review in the Mac engine uses <a href="https://doi.org/10.5281/zenodo.13981708">compIAM-FTANetCarnatic-vocals</a> by Genís Plaja Roglans (2024). Saaj reimplements the graph, folds batch normalisation and converts the model to FP16 Core ML. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Private test builds may also run a separately supplied <a href="https://arxiv.org/abs/2306.15412">RMVPE</a> model.</p>
 <p>Playback speed and pitch adjustments use <strong>@soundtouchjs/audio-worklet 2.1.1</strong> from SoundTouchJS, © Steve “Cutter” Blades. The worklet includes SoundTouchJS core processing code.</p>
 <p><a href="https://github.com/cutterbl/SoundTouchJS">Source code</a> · <a href="https://www.npmjs.com/package/@soundtouchjs/audio-worklet/v/2.1.1">Package</a> · <a href="vendor/SoundTouch-License.txt">Licence notice</a> · <a href="https://www.mozilla.org/en-US/MPL/2.0/">Mozilla Public License 2.0</a></p>
 </section>

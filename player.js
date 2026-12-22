@@ -2,11 +2,28 @@ import {sound,prewarm} from './keys.js'
 import {bol,prepareTabla,stopTabla} from './tabla.js'
 let ctx
 export function context(){
+  if(ctx?.state==='closed'){ctx=null;worklet=null}
   ctx ??= new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'})
-  if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+  if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{})
   return ctx
 }
 let worklet
+// Prime synchronously from the library tap, before IndexedDB or media I/O
+// consumes transient activation. A blocked browser still has a manual retry.
+export function unlock(){
+  try{context()}catch{}
+}
+async function deadline(operation,message,ms=8000){
+  let timer
+  try{
+    return await Promise.race([operation,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error(message)),ms)
+    })])
+  }finally{clearTimeout(timer)}
+}
+function mediaState(state){
+  try{if(navigator.mediaSession)navigator.mediaSession.playbackState=state}catch{}
+}
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 export function upper(notes,t,get=x=>x){
   let a=0,b=notes.length
@@ -14,6 +31,8 @@ export function upper(notes,t,get=x=>x){
   return a
 }
 export class Player{
+  starting=false
+  get active(){return this.playing||this.starting}
   time=0; playing=false; nodes=[]; voices=[]; rate=1; shift=0; volume=.86
   guideVolume=.7; drumVolume=.66; mode='Audio'; drums=false; instrument='Harmonium'
   loop=null; stems=[]; gains=[]; solo=-1; notes=[]; hits=[]; serial=0
@@ -79,42 +98,70 @@ export class Player{
   }
   pause(){
     this.time=this.position
-    this.playing=false;this.serial++
+    this.playing=false;this.starting=false;this.serial++
+    if(this.onState)ctx?.removeEventListener('statechange',this.onState)
+    this.onState=null
     clearInterval(this.interval)
     for(const {source,gain} of this.nodes){try{source.stop()}catch{}source.disconnect();gain.disconnect()}
     this.nodes=[];this.stopVoices()
     this.bus?.disconnect();this.bus=null
     this.fx?.disconnect();this.fx=null
-    if(navigator.mediaSession) navigator.mediaSession.playbackState='paused'
+    mediaState('paused')
   }
   seek(t){
-    let play=this.playing
+    let play=this.active
     this.pause()
     this.time=clamp(t,0,this.duration)
     if(this.loop&&(t<this.loop[0]||t>=this.loop[1]))this.loop=null
     if(play)this.play()
   }
-  restart(){if(this.playing){this.pause();this.play()}}
+  restart(){if(this.active){this.pause();this.play()}}
   async play(){
-    if(!this.buffer||this.playing)return
-    let c=context(),token=++this.serial
+    if(!this.buffer||this.active)return
+    if(this.mode==='Guide keys'&&!this.notes.length){
+      this.onError?.('No guide notes yet. Choose Audio to hear the recording.')
+      return
+    }
+    const token=++this.serial
+    this.starting=true
+    let loadingEffect=false
     try{
-      await c.resume()
+      const c=context()
+      if(c.state!=='running')await deadline(c.resume(),'Tap Play to enable sound in this browser.',3000)
+      if(c.state!=='running')throw Error('Sound was interrupted. Tap Play to resume.')
       if(token!==this.serial)return
       if(this.rate!==1||this.sectionsSa.some(s=>this.shiftAt(s.start)!==0)){
+        loadingEffect=true
         worklet??=import('./vendor/SoundTouchNode.js').then(async ({SoundTouchNode})=>{
           await SoundTouchNode.register(c,new URL('./vendor/soundtouch-processor.js',import.meta.url))
           return SoundTouchNode
         })
-        const Effect=await worklet
+        let Effect
+        const loading=worklet
+        try{
+          Effect=await deadline(loading,'Could not load the speed and pitch controls.')
+        }catch(error){
+          if(worklet===loading)worklet=null
+          throw error
+        }
         if(token!==this.serial)return
         this.fx=new Effect({context:c})
         this.fx.playbackRate.value=this.rate
         this.fx.connect(c.destination)
+        loadingEffect=false
       }
-      if(this.mode!=='Audio')await prewarm(c,this.instrument,this.notes[0]?.midi||60)
-      if(this.drums)await prepareTabla(c)
+      if(this.mode!=='Audio')await deadline(prewarm(c,this.instrument,this.notes[0]?.midi||60),'Guide sounds are still loading. Tap Play again.')
       if(token!==this.serial)return
+      if(this.drums)await deadline(prepareTabla(c),'Tabla sounds are still loading. Tap Play again.')
+      if(token!==this.serial)return
+      if(c.state!=='running')throw Error('Sound was interrupted. Tap Play to resume.')
+      this.onState=()=>{
+        if(this.serial===token&&c.state!=='running'){
+          this.pause()
+          this.onError?.('Sound was interrupted. Tap Play to resume.')
+        }
+      }
+      c.addEventListener('statechange',this.onState)
       this.bus=c.createGain()
       this.bus.connect(this.fx??c.destination)
       const end=this.loop?.[1]??this.duration
@@ -122,24 +169,24 @@ export class Player{
       this.anchor=c.currentTime+.035
       if(this.fx)this.schedulePitch(this.fx.pitchSemitones,end)
       this.bus.gain.value=this.mode==='Guide keys'?0:this.volume
-      this.nodes=(this.useParts?this.stems:[this]).map(({buffer})=>{
+      for(const {buffer} of (this.useParts?this.stems:[this])){
         let source=c.createBufferSource(),gain=c.createGain()
         source.buffer=buffer;source.playbackRate.value=this.rate
         source.connect(gain).connect(this.bus)
         gain.gain.value=0
+        this.nodes.push({source,gain})
         source.start(this.anchor,this.time,end-this.time)
-        return {source,gain}
-      })
+      }
       this.setLevel()
-      this.playing=true
+      this.starting=false;this.playing=true
       this.scheduleFrom(this.time)
       this.tick()
       this.interval=setInterval(()=>this.tick(),35)
-      if(navigator.mediaSession) navigator.mediaSession.playbackState='playing'
+      mediaState('playing')
     }catch(error){
       if(token!==this.serial)return
       this.pause()
-      this.onError?.(this.shift||this.fixedSa!=null||this.rate!==1?'This browser could not change pitch or speed. Try HTTPS or reset both controls.':error.message)
+      this.onError?.(loadingEffect?'This browser could not change pitch or speed. Try HTTPS or reset both controls.':error.message)
     }
   }
   scheduleFrom(t){

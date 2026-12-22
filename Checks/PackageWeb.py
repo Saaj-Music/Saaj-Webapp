@@ -15,6 +15,7 @@ assets = {p.relative_to(root).as_posix() for folder in (root, root / "assets", r
           and (p.relative_to(root).parts[0] in ("assets", "vendor")
                or (p.parent == root and p.suffix in (".css", ".js", ".html", ".webmanifest")))}
 assert {"index.html", "terms.html", "privacy.html", "credits.html", "assets/yaman.wav"} <= assets
+assert {"vendor/basic-pitch/" + f for f in ("LICENSE.txt", "pitch.wasm", "pitch-scalar.wasm")} <= assets
 
 class CheckLinks(HTMLParser):
     def handle_starttag(self, tag, attrs):

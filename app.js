@@ -1,11 +1,12 @@
-import {compactRegister} from './analysis-dsp.js'
-import {interpret} from './interpretation.js'
 import {buildGuide} from './beat-guide.js'
-import {context,Player,upper} from './player.js'
+import {decodeRecording} from './media-file.js'
+import {context,Player,upper,unlock} from './player.js'
 import {sound,prewarm,mountKeys,mountKeyboard,noteName,swarName,instruments} from './keys.js'
 import {mountTuner} from './tuner.js'
 import {mountTabla,taals,prepareTabla} from './tabla.js'
 import {analyze,separate} from './analysis.js'
+import {studioVersion,localStudio} from './studio-engine.js'
+import {readLesson,reuseScore,engineDescription,scoreVersion} from './lesson.js'
 import * as db from './library.js'
 import {capture} from './capture.js'
 
@@ -22,7 +23,34 @@ const p=new Player()
 const main=$('#main'),modal=$('#modal'),dock=$('#dock')
 let current,room,cleanup,keyboard,tracks=[],saved=true,detail='Playable',source=-1,edits={},controller,progress='',splitting='',sourceScores=new Map(),generation=0
 let manual={},original,shown,activity,peaks=[],zoom=false,full=false,filter='',fav=false,taskID=0,nextTabla
-let notice
+let notice, approved=localStudio, choicePending, opening=false,playWhenReady=false
+function engineOptions(voice='analyze'){
+  const token=generation
+  return {voice,approved,warn:message=>{if(token===generation)toast(message)}}
+}
+// A fresh decision for each track when the analysis computer isn't this one.
+// Merely reopening a saved recording must never send it to another device.
+async function chooseEngine(signal){
+  if(!studioVersion || approved!=null)return
+  if(!choicePending){
+    choicePending=new Promise(resolve=>{
+      if(signal.aborted||modal.open){resolve(false);return}
+      dialog('Where to analyse?',`<p>Use the iPhone music engine on ${esc(location.host)} for this recording? It receives the decoded recording and any part you analyse together, then removes temporary audio after each request.</p>
+        <p class="hint">Choose this device to keep the sound in your browser and use Basic Pitch with local separation.</p>
+        <button class="btn primary" id="nativeConsent">Use iPhone engine</button>
+        <button class="btn" id="stayLocal">Use this device</button>`)
+      let yes=false
+      const stop=()=>modal.close()
+      signal.addEventListener('abort',stop,{once:true})
+      modal.addEventListener('close',()=>{signal.removeEventListener('abort',stop);resolve(yes)},{once:true})
+      $('#nativeConsent').onclick=()=>{yes=true;modal.close()}
+      $('#stayLocal').onclick=stop
+    })
+  }
+  const decision=await choicePending
+  if(signal.aborted)throw signal.reason
+  approved=decision
+}
 function toast(message){
   const bar=$('#toast')
   clearTimeout(notice);bar.textContent=message;bar.classList.add('show')
@@ -67,15 +95,20 @@ function stash(){
   if(current.id==='demo')db.put('settings','demo',current).catch(()=>{})
   else if(tracks.includes(current))db.put('tracks',current.id,current).catch(()=>{saved=false;toast('Changes could not be saved on this device.')})
 }
-window.addEventListener('pagehide',stash)
+window.addEventListener('pagehide',event=>{
+  stash()
+  if(!event.persisted)controller?.abort()
+})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stash()})
 setInterval(()=>{if(p.playing)stash()},5000)
 function setTitle(){
   if(!current)return
   document.title=current.name+' · Saaj'
   if('mediaSession' in navigator && 'MediaMetadata' in window){
-    navigator.mediaSession.metadata=new MediaMetadata({title:current.name,artist:'Saaj',artwork:[{src:'assets/harmonium.jpg',type:'image/jpeg'}]})
-    for(const [name,handler] of Object.entries({play:()=>p.play(),pause:()=>p.pause(),seekbackward:()=>seek(p.position-5),seekforward:()=>seek(p.position+5),seekto:x=>seek(x.seekTime)})){
+    try{navigator.mediaSession.metadata=new MediaMetadata({title:current.name,artist:'Saaj',artwork:[{src:'assets/harmonium.jpg',type:'image/jpeg'}]})}catch{}
+    const play=()=>{if(opening){playWhenReady=true;unlock()}else p.play()}
+    const pause=()=>{playWhenReady=false;p.pause()}
+    for(const [name,handler] of Object.entries({play,pause,seekbackward:()=>seek(p.position-5),seekforward:()=>seek(p.position+5),seekto:x=>seek(x.seekTime)})){
       try{navigator.mediaSession.setActionHandler(name,handler)}catch{}
     }
   }
@@ -94,14 +127,18 @@ function makeWave(buffer){
 async function openTrack(track,file,autoplay=false){
   clearDemo()
   const token=++generation
+  if(autoplay)unlock()
+  opening=true;playWhenReady=autoplay;drag=null
   p.pause();stash();controller?.abort();controller=new AbortController()
   progress='Opening audio…';splitting='';updateStatus()
   try{
     if(track.id==='demo')file=await fetch('assets/yaman.wav').then(r=>r.blob())
     else file??=track.file||await db.read('files',track.id)
     if(!file)throw Error('Recording not found in this browser.')
-    const decoder=new OfflineAudioContext(1,1,24000)
-    const buffer=await decoder.decodeAudioData(await file.arrayBuffer())
+    if(token!==generation)return
+    const buffer=await decodeRecording(file,studioVersion?44100:24000,controller.signal,percent=>{
+      if(token===generation){progress='Reading soundtrack · '+percent+'%';updateStatus()}
+    })
     if(token!==generation)return
     const activate=track.activate;delete track.activate
     if(!track.created){
@@ -110,7 +147,11 @@ async function openTrack(track,file,autoplay=false){
       tracks.unshift(track)
     }
     if(token!==generation)return
+    p.pause()
     current=track;current.last=Date.now()
+    opening=false
+    choicePending=null
+    approved=localStudio?true:(studioVersion?null:false)
     db.put('settings','last',track.id).catch(()=>{})
     peaks=makeWave(buffer)
     source=-1;detail=track.detail==='Compact'?'Playable':(track.detail??'Playable');edits=track.edits??{};manual=track.manual??{}
@@ -119,39 +160,64 @@ async function openTrack(track,file,autoplay=false){
       time:clamp(track.time||0,0,buffer.duration-.001),loop:track.loop??null,notes:[],hits:[]})
     original=shown=rhythm=null;regions=[];zoom=false;activity=null;progress='Finding notes…'
     setTitle()
-    if(autoplay)p.play()
+    if(p.loop&&!(p.loop[0]>=0&&p.loop[1]<=p.duration&&p.loop[1]-p.loop[0]>.01))p.loop=null
+    if(playWhenReady)p.play()
+    playWhenReady=false
     if(location.hash!=='#player'&&(activate||autoplay)){delete track.activate;location.hash='player'}
     if(room&&location.hash==='#'+room&&room!=='player'&&room!=='library')drawDock()
     else route()
-    const stored=track.id==='demo'?await fetch('assets/yaman.json').then(r=>r.json()):await db.read('scores',track.id).catch(()=>null)
-    if(token!==generation)return
-    const cached=track.id==='demo'||stored?.version===9?stored:null
-    const result=cached?.notes?cached:await analyze(buffer,f=>{if(token===generation){progress='Analysing · '+Math.round(f*100)+'%';updateStatus()}},controller.signal)
-    if(token!==generation)return
-    // Earlier corrections refer to note indices. Preserve the corrected
-    // line and refresh timing separately so indices cannot move under edits.
-    const edited=stored?.notes&&!cached&&Object.keys(edits).some(k=>k.startsWith('-1:'))
-    original=edited?{...result,notes:stored.notes}:result
-    if(!cached&&!track.file)db.put('scores',track.id,{...original,version:9}).catch(()=>{})
-    // In old libraries the estimate and an override shared one field.
-    // Keep the user's explicit correction if it differed from that estimate.
-    if(!track.manualSa&&!track.sectionsSa&&track.tonic!=null&&stored?.tonic!==track.tonic)
-      track.manualSa=[{start:0,tonic:track.tonic}]
-    p.sectionsSa=track.manualSa??original.sectionsSa??[{start:0,tonic:original.tonic??60}]
-    if(p.fixedSa!=null)p.restart()
-    progress='';track.ready=true;shown=original;configure();stash()
-    if(modal.open&&$('#saMode'))scale()
+    await prepareGuide(track,buffer,activate,token)
   }catch(e){
     if(token!==generation)return
-    progress=''
-    if(track===current){progress='Analysis unavailable';toast(e.message||'Could not analyse this recording')}
-    else toast(e.name==='EncodingError'?'This browser cannot decode the file. Try WAV, M4A or MP3.':e.message)
+    const failedImport=opening
+    opening=false
+    playWhenReady=false
+    progress=failedImport?'':'Analysis unavailable'
+    if(failedImport){
+      activity=null
+      toast(e.name==='EncodingError'?'This browser cannot decode the file. Try WAV, M4A or MP3.':e.message)
+    }else toast(e.message||'Could not analyse this recording')
     if(!current&&track.id!=='demo')return demo()
+    if(!current)main.innerHTML='<div class="loading">Choose Add to open a recording.</div>'
     updateStatus()
+    // Starting a replacement cancels the previous worker. If the new file
+    // cannot open, rebuild the missing guide without reloading the old sound,
+    // changing playback or granting new consent to a remote engine.
+    if(failedImport&&current&&p.buffer&&!original){
+      progress='Finding notes…'
+      updateStatus()
+      try{await prepareGuide(current,p.buffer,false,token)}
+      catch{if(token===generation){progress='Analysis unavailable';updateStatus()}}
+    }
   }
 }
+async function prepareGuide(track,buffer,activate,token){
+  const stored=track.id==='demo'?await fetch('assets/yaman.json').then(r=>r.json()):await db.read('scores',track.id).catch(()=>null)
+  if(token!==generation)return
+  const cached=track.id==='demo'||reuseScore(stored,edits,localStudio?studioVersion:'')?stored:null
+  if(!cached && activate)await chooseEngine(controller.signal)
+  if(token!==generation)return
+  const result=cached?.notes?cached:await analyze(buffer,f=>{
+    if(token===generation){progress='Analysing · '+Math.round(f*100)+'%';updateStatus()}
+  },controller.signal,engineOptions())
+  if(token!==generation)return
+  const keepNative=stored?.engine?.startsWith('coreml-')&&!result.engine?.startsWith('coreml-')
+  original=keepNative?stored:result
+  if(!cached&&!track.file)db.put('scores',track.id,{...original,version:scoreVersion}).catch(()=>{})
+  if(result.unreviewed?.length)toast('Some passages use the initial estimate. See Guide keys for details.')
+  // In old libraries the estimate and an override shared one field.
+  // Keep the user's explicit correction if it differed from that estimate.
+  if(!track.manualSa&&!track.sectionsSa&&track.tonic!=null&&stored?.tonic!==track.tonic)
+    track.manualSa=[{start:0,tonic:track.tonic}]
+  p.sectionsSa=track.manualSa??original.sectionsSa??[{start:0,tonic:original.tonic??60}]
+  if(p.fixedSa!=null)p.restart()
+  progress='';track.ready=true;shown=original;configure();stash()
+  if(modal.open&&$('#saMode'))scale()
+}
 async function demo(){
+  const token=generation
   const old=await db.read('settings','demo').catch(()=>null)
+  if(token!==generation)return
   return openTrack({id:'demo',name:'Raag Yaman',duration:40,created:1,...old})
 }
 function importBlob(file,name=file.name?.replace(/\.[^.]+$/,'')||'Recording'){
@@ -160,8 +226,7 @@ function importBlob(file,name=file.name?.replace(/\.[^.]+$/,'')||'Recording'){
   return openTrack({id:crypto.randomUUID?.()||Date.now().toString(),name:name.slice(0,128),activate:true},file)
 }
 function revise(){
-  const notes=interpret(shown?.notes||[],detail==='Full range'?'Playable':detail,edits,source)
-  p.notes=detail==='Playable'?compactRegister(notes,p.sectionsSa):notes
+  p.notes=readLesson(shown,detail,edits,source,p.sectionsSa)
 }
 let rhythm,regions=[]
 function rhythmGrid(){
@@ -180,7 +245,11 @@ function metadata(t,bpm){
   return `<span>${current.id==='demo'?'Saaj':'My library'}</span><i></i>${t?beatName(t)+'<i></i>':''}${bpm?Math.round(bpm*p.rate)+' BPM':original?'Free rhythm':'Listening…'}`
 }
 function configure(){
-  revise();rhythmGrid();p.refreshGuide()
+  revise();rhythmGrid()
+  if(p.mode==='Guide keys'&&!p.notes.length&&p.active){
+    p.pause();toast('No notes in this guide. Choose another source or Audio.')
+  }
+  p.refreshGuide()
   if(room==='player')drawRoom()
   else if(room==='library')trackList()
   drawDock()
@@ -233,7 +302,11 @@ function renderPlayer(){
     <section class="melody panel">
       <div class="section-head"><h2>Melody</h2>${btn('full',full?'minimize-2':'maximize-2',full?'Exit full screen':'Full-screen practice')}</div>
       <div class="row note-controls">
-        <select id="source" aria-label="Transcription source"><option value="-1">Main tune</option>${p.stems.length?'':'<option value="-2">Separate parts…</option>'}${p.stems.map((s,i)=>`<option value="${i}" ${i===source?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+        <select id="source" aria-label="Transcription source"><option value="-1">Main tune</option>${p.stems.length?'':'<option value="-2">Separate parts…</option>'}
+        ${p.stems[0]?.engine&&p.stems[0]?.enhanced?`<option value="-5" ${source===-5?'selected':''}>Main tune · voice + keys</option>`:''}
+        <option value="-3" ${source===-3?'selected':''}>Piano &amp; chords${p.stems.length?' · mix':''}</option>
+        ${p.stems.map((s,i)=>s.melodic===false?'':`<option value="${i}" ${i===source?'selected':''}>${esc(s.name)}</option>`).join('')}
+        ${p.stems[1]?.melodic?`<option value="-4" ${source===-4?'selected':''}>${esc(p.stems[1].name)} &amp; chords</option>`:''}</select>
         <select id="detail" aria-label="Melodic detail">${['Essential','Playable','Full range','Expressive'].map(x=>`<option ${x===detail?'selected':''}>${x}</option>`).join('')}</select>
         ${btn('options','settings-2','Guide instrument and chords')}
       </div>
@@ -348,8 +421,9 @@ function animate(now){
     if(elapsed>=preview.duration)clearDemo()
     else t=preview.start+Math.max(0,elapsed)
   }
-  if(lastPlay!==p.playing){
-    lastPlay=p.playing
+  const active=opening?playWhenReady:p.active
+  if(lastPlay!==active){
+    lastPlay=active
     const play=$('.play')
     if(play){play.innerHTML=icon(lastPlay?'pause':'play',21);play.ariaLabel=play.title=lastPlay?'Pause':'Play'}
   }
@@ -407,7 +481,7 @@ document.addEventListener('pointerdown',e=>{
   clearDemo()
   const el=e.target
   el.setPointerCapture(e.pointerId)
-  drag={el,id:e.pointerId,span:+el.dataset.span,start:+el.dataset.start,resume:p.playing}
+  drag={el,id:e.pointerId,span:+el.dataset.span,start:+el.dataset.start,resume:p.active}
   p.pause();scrub(e)
 })
 document.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)scrub(e)})
@@ -430,7 +504,12 @@ document.addEventListener('keydown',e=>{
 function toggle(){
   clearDemo()
   cleanup?.pause?.()
-  if(p.playing){p.pause();stash()}else p.play()
+  if(opening){
+    playWhenReady=!playWhenReady
+    if(playWhenReady)unlock()
+    return
+  }
+  if(p.active){p.pause();stash()}else p.play()
 }
 function toggleFull(){
   full=!full;document.body.classList.toggle('focus',full)
@@ -441,12 +520,12 @@ function toggleFull(){
 function add(){
   dialog('Add a recording',`<div class="add-list">
     <label class="drop">${icon('upload',28)}<b>Choose audio or video</b><small>Drop a file here or browse your device</small>
-    <input type="file" id="picker" accept="audio/*,video/*,.m4a,.mp4,.mov"></label>
+    <input type="file" id="picker" accept="audio/*,video/*,.m4a,.mp4,.mov,.m4v,.webm,.3gp,.wav,.mp3,.aac,.flac"></label>
     <button data-record="mic">${icon('mic')}Record microphone</button>
     ${navigator.mediaDevices?.getDisplayMedia?`<button data-record="tab">${icon('screen-share')}Record shared audio</button>`:''}
     <button data-act="url">${icon('link')}Import a direct audio link</button>
     <button data-act="demo">${icon('headphones')}Open the Yaman study</button></div>
-    <p class="hint">For Voice Memos, share to Files first. Recordings stay in this browser.</p>`)
+    <p class="hint">For Voice Memos, share to Files first. Your library is saved in this browser.${studioVersion&&!localStudio?' Hosted analysis asks first.':''}</p>`)
   $('#picker').onchange=e=>{if(e.target.files[0])importBlob(e.target.files[0])}
   all('[data-record]').forEach(el=>el.onclick=()=>{p.pause();cleanup?.pause?.();capture(el.dataset.record,{modal,dialog,toast,importBlob,icon})})
 }
@@ -527,14 +606,17 @@ async function manage(track){
   }
 }
 async function parts(){
+  if(opening)return
   if(p.stems.length)return mixer()
   if(splitting||!current)return
   const id=generation
   splitting='Starting…';updateStatus()
   try{
+    await chooseEngine(controller.signal)
+    if(generation!==id)return
     const stems=await separate(p.buffer,f=>{
       if(generation===id){splitting=Math.round(f*100)+'%';updateStatus()}
-    },controller.signal)
+    },controller.signal,engineOptions())
     if(generation!==id)return
     p.stems=stems;p.gains=stems.map(()=>({on:true,level:1}))
     if(room==='player'){
@@ -545,10 +627,10 @@ async function parts(){
   finally{if(id===generation){splitting='';updateStatus()}}
 }
 function mixer(){
-  dialog('Parts',`<p class="hint">Estimated groups may contain other sounds. Choose what you hear here. Use Main tune to choose what to learn.</p>
+  dialog('Parts',`<p class="hint">${p.stems[0]?.engine?'iPhone engine · Five separated parts':'Browser · Four estimated groups'}. Other sounds may bleed through. Choose what to learn in Main tune.</p>
   ${p.stems.map((s,i)=>`<div class="channel" data-id="${i}"><div class="row"><b>${esc(s.name)}</b>
   ${btn('mute','volume-2','Mute '+s.name)}<button data-act="solo" class="btn">Solo</button></div>
-  <input type="range" min="0" max="1" step=".01" aria-label="${esc(s.name)} volume" value="${p.gains[i].level}"><small>${esc(s.description)}</small></div>`).join('')}
+  <input type="range" min="0" max="1" step=".01" aria-label="${esc(s.name)} volume" value="${p.gains[i].level}"><small>${s.estimated&&s.engine?'Estimated · ':''}${esc(s.description)}</small></div>`).join('')}
   <div class="row"><button class="btn" id="resetMix">Reset to original</button><button class="btn primary" data-act="close">Done</button></div>`)
   function update(){
     all('.channel').forEach((el,i)=>{
@@ -571,16 +653,24 @@ function mixer(){
   update()
 }
 async function transcribe(index){
+  if(opening){$('#source').value=source;return}
   clearDemo()
   const token=++taskID,g=generation
   activity=null;updateStatus()
   if(index===-2){$('#source').value=source;return parts()}
   if(!original){$('#source').value=source;return toast('Wait for the main tune to finish.')}
   try{
-    if(index>=0&&!sourceScores.has(index)){
-      const found=await analyze(p.stems[index].buffer,f=>{
+    if(index!==-1&&!sourceScores.has(index)){
+      // Include resampling and loading the selected stems. A selected
+      // option alone does not mean that its score is ready.
+      activity='Finding notes…';updateStatus()
+      await chooseEngine(controller.signal)
+      if(generation!==g||taskID!==token)return
+      const stem=p.stems[index===-5?0:index===-4?1:index]
+      const voice=index===-5?'ensemble':index===-3||index===-4?'chords':(stem?.mode||'analyze')
+      const found=await analyze(stem?.buffer||p.buffer,f=>{
         if(generation===g&&taskID===token){activity='Finding notes · '+Math.round(f*100)+'%';updateStatus()}
-      },controller.signal)
+      },controller.signal,{...engineOptions(voice),original:stem?p.buffer:undefined,keyboard:index===-5?p.stems[1].buffer:undefined})
       if(generation!==g)return
       sourceScores.set(index,found)
     }
@@ -805,7 +895,8 @@ function correct(){
   $('#undo').onclick=()=>{delete edits[id];done()}
 }
 function guide(){
-  dialog('Guide keys',`<label>Instrument<select id="guide">${options(instruments,instruments.indexOf(p.instrument))}</select></label>
+  dialog('Guide keys',`<p class="hint" id="analysisEngine">${esc(engineDescription(shown,current?.id==='demo'&&source===-1))}</p>
+    <label>Instrument<select id="guide">${options(instruments,instruments.indexOf(p.instrument))}</select></label>
     <label class="row check"><input type="checkbox" id="chords" ${p.chords?'checked':''}> Include detected supporting notes</label>
     <p class="hint">Essential keeps longer notes. Playable keeps clear turns and brings uncertain octave jumps closer. Full range keeps the detected octaves. Both leave the recording untouched. Expressive includes short passing notes.</p>
     <button class="btn primary" data-act="close">Done</button>`)
@@ -814,7 +905,7 @@ function guide(){
 }
 function speed(){
   dialog('Playback speed',`<div class="choices">${[.5,.65,.75,.8,.9,1,1.1,1.25,1.5,2].map(r=>`<button class="btn" aria-pressed="${p.rate===r}" data-speed="${r}">${r}×</button>`).join('')}</div>`)
-  all('[data-speed]').forEach(b=>b.onclick=()=>{const resume=p.playing;p.pause();p.rate=+b.dataset.speed;if(resume)p.play();stash();modal.close();drawRoom();drawDock()})
+  all('[data-speed]').forEach(b=>b.onclick=()=>{const resume=p.active;p.pause();p.rate=+b.dataset.speed;if(resume)p.play();stash();modal.close();drawRoom();drawDock()})
 }
 const actions={
   add,play:toggle,back:()=>seek(p.position-5),forward:()=>seek(p.position+5),
@@ -824,7 +915,7 @@ const actions={
   drums:async()=>{p.drums=!p.drums;const b=$('[data-act=drums]');b.setAttribute('aria-checked',p.drums);if(p.drums)await prepareTabla(context());p.refreshGuide()},
   taal:chooseRhythm,practise:()=>{if(!rhythm)return toast("Timing is still being analysed.");nextTabla={name:rhythm.taal?.name,variation:rhythm.taal?.patterns[manual.variation??rhythm?.variant??0]?.name,bpm:rhythm.bpm*p.rate,tonic:p.playingSa()};location.hash='tabla'},
   favs:()=>{fav=!fav;library()},manage,
-  open:t=>{if(t===current){location.hash='player';p.play()}else openTrack(t,null,true)},
+  open:t=>{if(t===current&&!opening){location.hash='player';p.play()}else openTrack(t,null,true)},
   favorite:t=>{
     if(!t)return
     t.fav=!t.fav;if(!t.file)db.put('tracks',t.id,t).catch(()=>toast('Could not save favourite.'))
@@ -837,6 +928,7 @@ document.addEventListener('click',e=>{
   const {act,mode,note}=b.dataset
   if(act!=='hear')clearDemo()
   if(mode){
+    if(mode==='Guide keys'&&!p.notes.length)return toast('No guide notes yet. Wait for analysis or choose another source.')
     p.mode=mode;p.setLevel();p.refreshGuide();drawDock()
     if(!p.notes.length&&mode!=='Audio')toast('No guide notes available yet.')
   }else if(note!=null){
@@ -853,6 +945,7 @@ async function init(){
   let last
   try{tracks=await db.list();last=await db.read('settings','last')}catch{saved=false;toast('Browser storage unavailable. Keep your original files.')}
   const track=tracks.find(t=>t.id===last)
+  if(generation!==0)return
   if(track)await openTrack(track);else await demo()
 }
 init()

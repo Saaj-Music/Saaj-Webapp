@@ -98,8 +98,8 @@ try{
  console.log(engine,'transport, transposition, manual sam, correction and separation pass')
  await $('#add').click()
  await $('#picker').setInputFiles(fileURLToPath(new URL('../assets/yaman.wav',import.meta.url)))
- await page.waitForSelector('.hero h1:text("yaman")')
- await ready()
+ await page.waitForSelector('.hero h1:text-is("yaman")')
+ await $('#phrase button').first().waitFor({timeout:60000})
  console.log(engine,'imported study notes',await $('#counter').innerText())
  await act('forward');await tick(250)
  // Pin a new scale to the playhead, then verify the restored recording.

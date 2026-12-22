@@ -20,7 +20,7 @@
 <div class="doc-heading">
 <small>Web preview · Draft for testing</small>
 <h1>Privacy policy</h1>
-<p>Your browser analyses your music on this device. Saaj does not upload your library to a server. You can practise without an account.</p>
+<p>Your library stays in this browser. The standard player analyses recordings on this device. If the site offers analysis on another computer, you choose whether to send a recording to it.</p>
 </div>
 <div class="doc-columns">
 <aside aria-label="On this page">
@@ -55,6 +55,8 @@
 </section>
 <section id="network">
 <h2>Network requests</h2>
+<p><strong>Music analysis.</strong> The standard site runs its music tools locally. The Mac preview at 127.0.0.1 passes audio to a separate program on the same Mac. A connected HTTPS site asks before sending audio to the displayed host. Choose <strong>Use this device</strong> to keep processing in the browser. Opening a saved track never automatically sends it to another computer.</p>
+<p>If you select the hosted engine, the choice covers the open recording and its parts until you switch tracks or reload. The host receives decoded sound, including any conversations in it. When you analyse parts it can receive the original sound again alongside the selected parts. The player leaves out the video, file name and file tags. The engine creates temporary working files and removes them when each request finishes. A crash may leave temporary files behind. The returned notes are saved locally and the mixer holds separated audio in memory.</p>
 <p><strong>Links you import.</strong> Your browser contacts the file host directly. That host receives your network address and the requested file path, including any access token in the link. Saaj requests the file without sending browser credentials or the referring page. Only use sources you trust.</p>
 <p><strong>Loading the site.</strong> A web host receives technical request details such as your IP address, browser information, requested resources and request times. The host may keep logs to deliver and protect the site. The provider, log retention period and processing locations for a public launch have yet to be confirmed.</p>
 <p><strong>Contact by email.</strong> If you write to us, the email services involved handle your address and the content you send. We use your message to answer and follow up on the request. Please leave out private recordings unless they are needed and you have permission to send them.</p>
