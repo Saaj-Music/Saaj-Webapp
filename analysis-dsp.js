@@ -783,7 +783,7 @@ function markArticulation(note, a, b, levels, peak, keys, detune, candidatesAt, 
   }
 }
 
-export function melody(samples, report = () => {}) {
+export function melody(samples, report = () => {}, landings = null, contour = null) {
   const fft = new FFT(2048), hop = HOP*2, n = Math.ceil(samples.length/hop)
   // A 102 ms Hann window captures turns with less smearing. Zero padding
   // retains the FFT bin spacing required for the harmonic comparison.
@@ -914,6 +914,23 @@ export function melody(samples, report = () => {}) {
   reviewSeries(keys, registers, candidatesAt, first, evidence, stationary)
   reviewLandings(keys,candidatesAt,detune,first,values,levels,stationary,evidence)
   reviewPhrases(keys,candidatesAt,detune,first,values,evidence,stationary)
+  // Preserve the continuous trajectory, including bins later rejected by
+  // note segmentation. Keep only two measurements per frame in the worker.
+  if (contour) {
+    contour.step = TICK
+    contour.pitch = new Float32Array(n)
+    contour.weight = new Float32Array(n)
+    for (let i=0; i<n; i++) {
+      if (!keys[i]) continue
+      const row = i*STATES
+      for (let k=row; k<row+STATES; k++) {
+        if (keys[i] !== candidatesAt[k]) continue
+        contour.pitch[i] = keys[i]+detune[k]
+        contour.weight[i] = strength[i] * clamp(first[k]*2.5) * (stationary[i]===keys[i] ? .55 : 1)
+        break
+      }
+    }
+  }
   const notes = [], chroma = new Float64Array(12)
   for (let i = 0; i < n;) {
     const key = keys[i]
@@ -924,6 +941,7 @@ export function melody(samples, report = () => {}) {
     }
     if (key && end-i>=2) {
       let confidence = 0, series = 0, dominant = 0
+      let measured = 0, centred = 0, lean = 0
       const companions = new Map()
       for (let j = i; j < end; j++) {
         const base = j*STATES
@@ -934,7 +952,16 @@ export function melody(samples, report = () => {}) {
             spectral[base+1] < .6*spectral[base]) dominant++
         let lead = 0, rival = 0
         for (let r=base; r<base+STATES; r++) {
-          if (candidatesAt[r]===key) lead = values[r]
+          if (candidatesAt[r]===key) {
+            lead = values[r]
+            // Preserve sub-semitone evidence for a second pass. Exclude
+            // masked fundamentals and the very start of a longer slide.
+            if (landings && stationary[j]!==key && first[r]>.1 && j-i>=Math.floor((end-i)*.15)) {
+              measured++
+              centred += Math.abs(detune[r])<.25
+              lean += detune[r]
+            }
+          }
           else rival = Math.max(rival,values[r])
         }
         // A loud but disputed pitch should not be marked as certain.
@@ -958,6 +985,10 @@ export function melody(samples, report = () => {}) {
         (duration >= .18 && confidence >= .45)
       const note = {start, end:finish, midi:key, confidence, supporting, registerAnchor}
       markArticulation(note,i,end,levels,peak,keys,detune,candidatesAt,evidence,Math.max(series,dominant))
+      if(landings)landings.set(finish,{
+        midi:key,settled:centred/(end-i),lean:measured>=.5*(end-i)?lean/measured:0,
+        attack:i>0 && levels[i]>1.8*levels[i-1]
+      })
       notes.push(note)
       chroma[key%12] += end-i
     }

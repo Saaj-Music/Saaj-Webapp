@@ -1,3 +1,4 @@
+import {studioRequest,studioVersion,localStudio} from './studio-engine.js'
 // Public browser interface. The imported AudioBuffer must remain playable while
 // the worker is running, so never transfer its own channel arrays.
 const MB = 1024 * 1024
@@ -49,10 +50,22 @@ export function convert(channels, source, target) {
   return { result, fill }
 }
 
-async function process(mode, buffer, progress, signal) {
+async function process(mode, buffer, progress, signal, options = {}) {
   cancelled(signal)
   if (!buffer?.length || !buffer.numberOfChannels) throw new Error('No decoded audio to analyse.')
   const split = mode === 'separate'
+  const {approved=localStudio, voice='analyze', warn} = options
+  if (studioVersion && approved) {
+    try {
+      return await studioRequest(split?'separate':voice, buffer, progress, signal, approved, options.original, options.keyboard)
+    } catch(error) {
+      cancelled(signal)
+      // A vocal-only fallback here would silently change the selected source.
+      if(voice==='ensemble')throw Error('Could not review both parts. Your previous notes are still available.')
+      warn?.(error.message+' Switching to browser analysis.')
+    }
+  }
+  if(voice==='ensemble')throw Error('Reviewing both parts requires the iPhone engine.')
   const source = buffer.sampleRate
   const rate = !split ? 11025 : Math.min(source,
     buffer.duration > 600 ? 11025 : buffer.duration > 120 ? 22050 : 48000)
@@ -86,6 +99,19 @@ async function process(mode, buffer, progress, signal) {
     }
   }
   cancelled(signal)
+  // The spectral tracker and Basic Pitch need different sample rates.
+  // Do not upsample an already decimated signal or discard the upper band.
+  let neural
+  if (!split && n*16 < limit*MB) {
+    const {result,fill} = convert(channels,source,22050)
+    for(let i=0;i<result.length && source!==22050;i+=65536) {
+      cancelled(signal)
+      fill(i,Math.min(result.length,i+65536))
+      if(i && i%524288===0)await new Promise(resolve=>setTimeout(resolve,0))
+    }
+    neural=result
+  }
+  cancelled(signal)
   const worker = new Worker(new URL('./analysis-worker.js', import.meta.url), {type: 'module'})
   let abort
   try {
@@ -98,17 +124,23 @@ async function process(mode, buffer, progress, signal) {
         try {
           if (data.error) return reject(new Error(data.error))
           if ('progress' in data) return progress?.(0.1 + 0.9 * data.progress)
-          if (!split) { progress?.(1); return resolve(data.result) }
-          const parts = data.result.map(({name, description, audio}) => {
+          if (!split) {
+            if(data.result.engine==='spectral')warn?.('Basic Pitch unavailable. Using spectral notes.')
+            progress?.(1)
+            return resolve(data.result)
+          }
+          const parts = data.result.map(({name, description, audio},i) => {
             const out = new AudioBuffer({length: audio[0].length, numberOfChannels: audio.length, sampleRate: rate})
             audio.forEach((channel, index) => { out.copyToChannel(channel, index); audio[index] = null })
-            return {name, description, buffer: out, estimated: true}
+            return {name, description, buffer: out, estimated: true, melodic:i<2, mode:i===1?'instrument':'vocals'}
           })
           progress?.(1)
           resolve(parts)
         } catch (error) { reject(error) }
       }
-      worker.postMessage({mode, samples, rate}, samples.map(c => c.buffer))
+      const transfer = samples.map(c=>c.buffer)
+      if(neural)transfer.push(neural.buffer)
+      worker.postMessage({mode, samples, rate, neural, voice}, transfer)
     })
   } finally {
     signal?.removeEventListener('abort', abort)
@@ -116,5 +148,5 @@ async function process(mode, buffer, progress, signal) {
   }
 }
 
-export const analyze = (buffer, onProgress, signal) => process('analyze', buffer, onProgress, signal)
-export const separate = (buffer, onProgress, signal) => process('separate', buffer, onProgress, signal)
+export const analyze = (buffer, onProgress, signal, options) => process('analyze', buffer, onProgress, signal, options)
+export const separate = (buffer, onProgress, signal, options) => process('separate', buffer, onProgress, signal, options)

@@ -31,7 +31,7 @@ export function interpret(found,detail,edits={},source=-1){
     const n=line[i], a=out.at(-1), b=line[i+1]
     if(n.oscillation&&a&&b&&!n.edited&&!a.edited&&!b.edited&&
        a.midi===b.midi&&Math.abs(a.midi-n.midi)===1&&n.start-a.end<.02&&b.start-n.end<.02&&
-       String(a.supporting)===String(b.supporting)){
+       String(a.vocalSupport??a.supporting)===String(b.vocalSupport??b.supporting)){
       a.end=b.end
       a.registerAnchor ||= b.registerAnchor
       i++
